@@ -15,8 +15,12 @@ describe("admin ui", () => {
       expect(res.body).toContain("website-to-agent");
       expect(res.body).toContain("/workflows");
       expect(res.body).toContain("/executions");
-      expect(res.body).toContain("Propose");
-      expect(res.body).toContain("Run it");
+      expect(res.body).toContain("STEP 1 OF 5");
+      expect(res.body).toContain("Connect the website");
+      expect(res.body).toContain("Summary of your choices");
+      expect(res.body).toContain("Nothing runs until you approve it");
+      expect(res.body).toContain('data-panel="1"');
+      expect(res.body).toContain('data-panel="5"');
     } finally {
       await server.close();
     }
