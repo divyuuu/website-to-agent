@@ -1,8 +1,10 @@
 # Phase 7 — Fix + Stabilize
 
-Status: NOT_STARTED (awaiting owner approval of the roadmap)
-Branch: fix/phase-7-stabilize (to create)
+Status: IN_PROGRESS
+Branch: fix/phase-7-stabilize
+Started: 2026-12-08
 PR: —
+Approved by owner 2026-12-08: start of phase, new dev dependencies `@playwright/test` + `@axe-core/playwright`, header auth off by default (P7-4), per-version approval migration (P7-5).
 Author: divyuuu
 
 ## Goal
