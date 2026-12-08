@@ -45,7 +45,7 @@ button{font:inherit}
 .hero b{color:var(--txt)}
 .wizard-shell{display:grid;grid-template-columns:286px minmax(0,1fr);background:var(--card);
   border:1px solid var(--line);border-radius:26px;overflow:hidden;box-shadow:0 28px 80px rgba(0,0,0,.42)}
-.rail{padding:26px 22px;background:rgba(0,0,0,.20);border-right:1px solid var(--line)}
+.rail{padding:26px 22px;background:rgba(0,0,0,.20);border-right:1px solid var(--line);min-width:0}
 .rail-title{margin:0 0 18px;color:var(--dim);font-size:11px;font-weight:800;letter-spacing:.15em}
 .stepper{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
 .step-item{display:flex;align-items:flex-start;gap:12px;padding:12px 10px;border-radius:14px;color:var(--mut);
@@ -126,8 +126,8 @@ button{font:inherit}
   border:1px solid transparent;transition:transform .08s,opacity .15s,background .15s;white-space:nowrap}
 .btn:active{transform:scale(.975)}
 .btn:disabled{opacity:.42;cursor:not-allowed;transform:none}
-.btn.primary{background:var(--acc);color:#fff;box-shadow:0 8px 24px rgba(10,132,255,.22)}
-.btn.primary:hover:not(:disabled){background:#2b9bff}
+.btn.primary{background:#0067d1;color:#fff;box-shadow:0 8px 24px rgba(10,132,255,.22)}
+.btn.primary:hover:not(:disabled){background:#005bb8}
 .btn.success{background:var(--acc2);color:#04140a;box-shadow:0 8px 24px rgba(48,209,88,.16)}
 .btn.success:hover:not(:disabled){background:#4be075}
 .btn.ghost{background:transparent;color:var(--txt);border-color:var(--line2)}
@@ -187,8 +187,17 @@ tr:last-child td{border-bottom:none}
   font-size:13px;box-shadow:0 12px 40px rgba(0,0,0,.5);backdrop-filter:blur(12px);line-height:1.45}
 .toast.err{border-color:rgba(255,69,58,.5)}
 .toast.okk{border-color:rgba(48,209,88,.45)}
+.notice{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin:0 0 22px;padding:14px 16px;border-radius:14px;
+  border:1px solid rgba(255,214,10,.35);background:rgba(255,214,10,.08);color:#fff3bf;font-size:13px;line-height:1.55}
+.notice p{margin:0;flex:1;min-width:220px}
+.notice code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:rgba(0,0,0,.35);padding:1px 6px;border-radius:6px;word-break:break-all}
+.inline-row{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}
+.inline-row select{flex:1;min-width:0}
+.version-tag{display:inline-flex;align-items:center;gap:4px}
+.result-table th{text-align:left;padding:8px;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.07em;border-bottom:1px solid var(--line2)}
+.table-scroll{overflow-x:auto;max-width:100%}
 @media(max-width:900px){
-  .wizard-shell{grid-template-columns:1fr}
+  .wizard-shell{grid-template-columns:minmax(0,1fr)}
   .rail{border-right:0;border-bottom:1px solid var(--line);padding:18px}
   .stepper{flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:2px}
   .step-item{min-width:124px;padding:9px 8px}
@@ -207,6 +216,8 @@ tr:last-child td{border-bottom:none}
   .actions-right{width:100%;flex-direction:column;margin-left:0}
   .actions .btn{width:100%}
   .summary-head{flex-wrap:wrap}
+  .inline-row{flex-direction:column}
+  .inline-row .btn{width:100%}
 }
 </style>
 </head>
@@ -223,6 +234,11 @@ tr:last-child td{border-bottom:none}
 </header>
 
 <main class="wrap">
+  <div id="authNotice" class="notice" role="alert" hidden>
+    <p><b>Sign in with an owner key.</b> This workspace needs an API key. Create one with
+    <code>pnpm keys:create-owner --tenant <span id="authTenant">default</span></code>, then paste it into Connection settings.</p>
+    <button type="button" id="authOpenSettings" class="btn ghost sm">Open settings</button>
+  </div>
   <section class="hero">
     <p class="eyebrow">ONE TASK · FIVE SHORT STEPS</p>
     <h1>Build a reliable website action.</h1>
@@ -233,7 +249,7 @@ tr:last-child td{border-bottom:none}
   <section class="wizard-shell" aria-label="Workflow setup wizard">
     <aside class="rail">
       <p class="rail-title">SETUP PROGRESS</p>
-      <ol class="stepper" id="stepper">
+      <ol class="stepper" id="stepper" tabindex="0" aria-label="Setup steps">
         <li class="step-item active" data-step="1" aria-current="step">
           <span class="step-num">1</span>
           <div><b>Connect</b><span>Choose the website</span></div>
@@ -289,6 +305,14 @@ tr:last-child td{border-bottom:none}
           <input id="wfName" value="search_students" autocomplete="off" spellcheck="false" />
           <p class="hint">Lowercase letters, numbers and underscores only. Example: search_students</p>
         </div>
+        <div class="field" id="existingWrap" hidden>
+          <label for="wfExisting">Continue an existing workflow</label>
+          <div class="inline-row">
+            <select id="wfExisting"></select>
+            <button type="button" id="step2Existing" class="btn ghost">Continue with this workflow →</button>
+          </div>
+          <p class="hint">Picks up where it left off: run the approved version, review a pending one, or finish a draft.</p>
+        </div>
         <div id="step2Error" class="error" hidden></div>
         <div class="actions">
           <button id="step2Back" class="btn ghost">← Back</button>
@@ -302,7 +326,7 @@ tr:last-child td{border-bottom:none}
         <p class="step-lead">We prepared a safe, read-only recipe for the demo school site. Use it as-is, or open the advanced editor to change it.</p>
         <div class="purpose"><b>Why this step?</b> This recipe is the exact set of actions the browser will follow. It can read information, but it cannot change anything.</div>
         <div class="recipe-card">
-          <div class="recipe-head"><b>What this recipe will do</b><span class="badge read">Read only</span></div>
+          <div class="recipe-head"><b>What this recipe will do</b><span class="version-tag"><span class="badge draft">Version <span id="step3Version">1</span></span><span class="badge read">Read only</span></span></div>
           <ol id="recipeSteps" class="recipe-list"></ol>
           <div class="recipe-input"><span>Needs input</span><b id="recipeInputs">Student ID</b></div>
         </div>
@@ -374,7 +398,10 @@ tr:last-child td{border-bottom:none}
         <div id="step5Error" class="error" hidden></div>
         <div class="actions">
           <button id="step5Reset" class="btn ghost">Start over</button>
-          <div class="actions-right"><button id="step5Run" class="btn success">Run workflow →</button></div>
+          <div class="actions-right">
+            <button id="step5NewVersion" class="btn ghost">Propose a new version</button>
+            <button id="step5Run" class="btn success">Run workflow →</button>
+          </div>
         </div>
         <div id="runResult" class="result" hidden></div>
       </section>
@@ -389,8 +416,8 @@ tr:last-child td{border-bottom:none}
           <h3>Existing workflows</h3>
           <p class="sub">Workflows already created in this workspace.</p>
           <table>
-            <thead><tr><th>Name</th><th>Status</th><th>ID</th></tr></thead>
-            <tbody id="wfRows"><tr><td colspan="3" class="empty">Loading…</td></tr></tbody>
+            <thead><tr><th>Name</th><th>Status</th><th>Live</th><th>ID</th></tr></thead>
+            <tbody id="wfRows"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
           </table>
         </section>
         <section class="card">
@@ -424,11 +451,11 @@ tr:last-child td{border-bottom:none}
     <summary>Connection settings <span>Usually leave these as they are</span></summary>
     <div class="advanced-body">
       <div class="card">
-        <p class="sub">The defaults work for local use. Change these only if your API runs somewhere else or you have a specific tenant.</p>
+        <p class="sub">Paste an owner key to sign in. Local development without a key uses the tenant below until that tenant has an owner key.</p>
         <div class="settings-grid">
           <label class="field">API base URL<input id="baseUrl" /></label>
           <label class="field">Tenant<input id="tenantId" /></label>
-          <label class="field">MCP key (optional)<input id="mcpKey" placeholder="w2a_…" /></label>
+          <label class="field">API key<input id="mcpKey" placeholder="w2a_…" autocomplete="off" spellcheck="false" /></label>
         </div>
         <button id="saveAuth" class="btn">Save settings</button>
       </div>
@@ -450,8 +477,11 @@ var state = {
   stableName: "",
   definition: null,
   status: null,
-  result: null
+  result: null,
+  version: 1,
+  latestVersion: 0
 };
+var workflowCache = [];
 
 function esc(s){
   return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
@@ -501,13 +531,29 @@ function api(path, opts){
     headers: headers,
     body: opts.body
   }).then(function(r){
+    setAuthNotice(r.status === 401);
     return r.json().catch(function(){ return {}; }).then(function(j){
       if (r.status < 200 || r.status >= 300) {
-        throw new Error((j && j.error) || ("HTTP " + r.status + " " + path));
+        var failure = new Error((j && j.error) || ("HTTP " + r.status + " " + path));
+        failure.status = r.status;
+        failure.workflowId = j && j.workflowId;
+        throw failure;
       }
       return j;
     });
   });
+}
+function currentTenant(){
+  return (localStorage.getItem("w2a.tenant") || "default").trim() || "default";
+}
+function setAuthNotice(show){
+  $("authTenant").textContent = currentTenant();
+  $("authNotice").hidden = !show;
+}
+function openSettings(){
+  $("settingsPanel").open = true;
+  $("settingsPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("mcpKey").focus({ preventScroll: true });
 }
 function toast(msg, kind){
   var t = document.createElement("div");
@@ -547,6 +593,12 @@ function friendlyError(err){
     return "That address is not allowed. Use a local address such as http://127.0.0.1:4100.";
   }
   if (m === "needs_approval") return "This workflow still needs approval before it can run.";
+  if (m === "unauthorized") return "Not signed in. Paste an owner key in Connection settings.";
+  if (m === "workflow_disabled") return "This workflow is disabled. An owner can re-enable it.";
+  if (m === "connection_disabled") return "This website connection is disabled. An owner can re-enable it.";
+  if (m === "stableName already exists") {
+    return "A workflow with this name already exists. Continue it with “Continue an existing workflow”, or choose another name.";
+  }
   return m;
 }
 function saveState(){
@@ -566,7 +618,9 @@ function restoreState(){
         stableName: saved.stableName || "",
         definition: saved.definition || null,
         status: saved.status || null,
-        result: saved.result || null
+        result: saved.result || null,
+        version: saved.version || 1,
+        latestVersion: saved.latestVersion || 0
       };
     }
   } catch (e) {}
@@ -580,7 +634,9 @@ function resetState(){
     stableName: "",
     definition: null,
     status: null,
-    result: null
+    result: null,
+    version: 1,
+    latestVersion: 0
   };
   try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
   showError("step1Error", "");
@@ -596,10 +652,10 @@ function resetWithConfirm(){
   if (!confirm("Start over? This clears the current setup on this screen. Workflows already created stay in the workspace.")) return;
   resetState();
 }
-function defaultDefinition(name){
+function defaultDefinition(name, version){
   return {
     name: name || "search_students",
-    version: 1,
+    version: version || 1,
     risk: "read_only",
     inputs: {
       student_id: { type: "string", required: true, maxLength: 40 }
@@ -610,10 +666,15 @@ function defaultDefinition(name){
       { fill: { locator: { role: "textbox", name: "Student ID" }, valueFrom: "inputs.student_id" } },
       { click: { locator: { role: "button", name: "Search" } } },
       { assert: { locator: { role: "heading", name: "Student Results" } } },
-      { extract: { fields: ["subject", "score", "test_date"] } }
+      { extract: { fields: ["student_id", "name", "results"], columns: { student_id: "ID", name: "Name", results: "Results" } } }
     ],
-    output: { type: "object", fields: ["student_id", "results"] }
+    output: { type: "object", fields: ["student_id", "name", "results"] }
   };
+}
+function cloneDefinition(def){ return JSON.parse(JSON.stringify(def)); }
+function setEditor(def){
+  state.definition = def;
+  $("propJson").value = JSON.stringify(def, null, 2);
 }
 function describeSteps(def){
   var out = [];
@@ -626,7 +687,7 @@ function describeSteps(def){
     else if (step.select) out.push("Choose a value in “" + step.select.locator.name + "”");
     else if (step.waitFor) out.push("Wait for “" + (step.waitFor.locator ? step.waitFor.locator.name : "the page") + "”");
     else if (step.assert) out.push("Confirm “" + step.assert.locator.name + "” appears");
-    else if (step.extract) out.push("Read the " + step.extract.fields.join(", ") + " values from the results table");
+    else if (step.extract) out.push("Read the " + step.extract.fields.map(labelFor).join(", ") + (step.extract.columns ? " columns" : " values") + " from the results table");
   }
   return out;
 }
@@ -689,20 +750,22 @@ function render(focus){
   $("step2Site").textContent = state.baseUrl || "Not connected yet";
 
   if (state.step === 3) {
-    if (!state.definition) state.definition = defaultDefinition(state.stableName);
+    if (!state.definition) state.definition = defaultDefinition(state.stableName, state.version);
     if (!$("propJson").value) $("propJson").value = JSON.stringify(state.definition, null, 2);
+    $("step3Version").textContent = String(state.version);
     renderRecipePreview();
   }
 
   if (state.step === 4) {
-    var def = state.definition || readDefinitionFromEditor() || defaultDefinition(state.stableName);
+    var def = state.definition || readDefinitionFromEditor() || defaultDefinition(state.stableName, state.version);
     var steps = describeSteps(def);
     $("reviewSite").textContent = state.baseUrl || "—";
     $("reviewName").textContent = state.stableName || "—";
     $("reviewInputs").textContent = inputSummary(def);
     renderList("reviewSteps", steps.length ? steps : ["No steps described."]);
     $("reviewMeta").textContent =
-      "Connection ID: " + (state.connectionId || "—") +
+      "Version " + state.version +
+      " · Connection ID: " + (state.connectionId || "—") +
       " · Workflow ID: " + (state.workflowId || "—");
     $("approveCheck").checked = false;
     $("step4Next").disabled = true;
@@ -777,6 +840,7 @@ function renderResult(result){
   meta.className = "result-meta";
   meta.textContent =
     (result.executionId ? "Execution ID: " + result.executionId : "") +
+    (result.version ? " · v" + result.version : "") +
     (typeof result.durationMs === "number" ? " · " + result.durationMs + " ms" : "");
   box.appendChild(meta);
 
@@ -791,18 +855,36 @@ function renderResult(result){
   if (rows && rows.length) {
     var table = document.createElement("table");
     table.className = "result-table";
+    var keyed = rows[0] && !Array.isArray(rows[0]) && typeof rows[0] === "object";
+    var fields = keyed ? (result.extracted.fields || Object.keys(rows[0])) : null;
+    if (keyed) {
+      var thead = document.createElement("thead");
+      var htr = document.createElement("tr");
+      for (var h = 0; h < fields.length; h++) {
+        var th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = labelFor(fields[h]);
+        htr.appendChild(th);
+      }
+      thead.appendChild(htr);
+      table.appendChild(thead);
+    }
     var tbody = document.createElement("tbody");
     for (var i = 0; i < rows.length; i++) {
       var tr = document.createElement("tr");
-      for (var j = 0; j < rows[i].length; j++) {
+      var cells = keyed ? fields.map(function(f){ return rows[i][f]; }) : rows[i];
+      for (var j = 0; j < cells.length; j++) {
         var td = document.createElement("td");
-        td.textContent = rows[i][j];
+        td.textContent = cells[j] == null ? "" : String(cells[j]);
         tr.appendChild(td);
       }
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
-    box.appendChild(table);
+    var scroller = document.createElement("div");
+    scroller.className = "table-scroll";
+    scroller.appendChild(table);
+    box.appendChild(scroller);
   } else if (result.extracted) {
     var pre = document.createElement("pre");
     pre.textContent = JSON.stringify(result.extracted, null, 2);
@@ -871,15 +953,23 @@ $("step2Next").onclick = function(){
       if (!j.id) throw new Error("The server did not return a workflow ID.");
       state.workflowId = j.id;
       state.stableName = name;
-      state.definition = defaultDefinition(name);
+      state.version = 1;
+      state.latestVersion = 0;
+      setEditor(defaultDefinition(name, 1));
       state.status = "draft";
       state.step = 3;
       saveState();
-      $("propJson").value = JSON.stringify(state.definition, null, 2);
       render(true);
+      loadWorkflows();
     })
     .catch(function(err){
       showError("step2Error", friendlyError(err));
+      if (err && err.workflowId) {
+        loadWorkflows().then(function(){
+          $("wfExisting").value = err.workflowId;
+          $("wfExisting").focus();
+        });
+      }
     })
     .finally(function(){
       setBusy(btn, false);
@@ -901,6 +991,10 @@ $("step3Next").onclick = function(){
     showError("step3Error", "The recipe name must match the workflow name: " + state.stableName);
     return;
   }
+  if (def.version !== state.version) {
+    showError("step3Error", "The recipe version must be " + state.version + ".");
+    return;
+  }
   setBusy(btn, true, "Proposing…");
   api("/workflows/" + state.workflowId + "/propose", {
     method: "POST",
@@ -909,9 +1003,11 @@ $("step3Next").onclick = function(){
     .then(function(j){
       state.definition = def;
       state.status = j.status || "proposed";
+      if (j.version) { state.version = j.version; state.latestVersion = j.version; }
       state.step = 4;
       saveState();
       render(true);
+      loadWorkflows();
     })
     .catch(function(err){
       showError("step3Error", friendlyError(err));
@@ -932,13 +1028,15 @@ $("step4Next").onclick = function(){
     return;
   }
   setBusy(btn, true, "Approving…");
-  api("/workflows/" + state.workflowId + "/approve", { method: "POST", body: "{}" })
+  api("/workflows/" + state.workflowId + "/approve", { method: "POST", body: JSON.stringify({ version: state.version }) })
     .then(function(){
       state.status = "approved";
+      state.result = null;
       state.step = 5;
       saveState();
       render(true);
-      toast("Workflow approved. You can run it now.", "ok");
+      loadWorkflows();
+      toast("Version " + state.version + " approved. You can run it now.", "ok");
     })
     .catch(function(err){
       showError("step4Error", friendlyError(err));
@@ -977,6 +1075,7 @@ $("step5Run").onclick = function(){
       state.result = j;
       saveState();
       renderResult(j);
+      loadWorkflows();
       toast(j.ok ? "Run succeeded." : "Run finished with status: " + (j.status || "unknown"), j.ok ? "ok" : "err");
     })
     .catch(function(err){
@@ -988,6 +1087,83 @@ $("step5Run").onclick = function(){
     });
 };
 $("step5Reset").onclick = resetWithConfirm;
+$("step5NewVersion").onclick = function(){
+  var def = cloneDefinition(state.definition || defaultDefinition(state.stableName, state.version));
+  state.version = (state.latestVersion || state.version) + 1;
+  def.version = state.version;
+  setEditor(def);
+  state.result = null;
+  state.step = 3;
+  saveState();
+  render(true);
+};
+function continueExisting(id){
+  return api("/workflows/" + encodeURIComponent(id)).then(function(j){
+    var wf = j.workflow;
+    var versions = j.versions || [];
+    if (wf.status === "disabled") throw new Error("workflow_disabled");
+    var byVersion = {};
+    var latest = 0;
+    for (var i = 0; i < versions.length; i++) {
+      byVersion[versions[i].version] = versions[i];
+      if (versions[i].version > latest) latest = versions[i].version;
+    }
+    state.connectionId = wf.connectionId;
+    state.baseUrl = wf.baseUrl;
+    state.workflowId = wf.id;
+    state.stableName = wf.stableName;
+    state.latestVersion = latest;
+    state.result = null;
+    if (wf.pendingVersion) {
+      state.version = wf.pendingVersion;
+      setEditor(byVersion[wf.pendingVersion].definition);
+      state.status = "proposed";
+      state.step = 4;
+    } else if (wf.liveVersion) {
+      state.version = wf.liveVersion;
+      setEditor(byVersion[wf.liveVersion].definition);
+      state.status = "approved";
+      state.step = 5;
+    } else {
+      state.version = latest + 1;
+      setEditor(defaultDefinition(wf.stableName, state.version));
+      state.status = wf.status;
+      state.step = 3;
+    }
+    saveState();
+    render(true);
+  });
+}
+$("step2Existing").onclick = function(){
+  var btn = this;
+  var id = $("wfExisting").value;
+  showError("step2Error", "");
+  if (!id) return;
+  setBusy(btn, true, "Loading…");
+  continueExisting(id)
+    .catch(function(err){ showError("step2Error", friendlyError(err)); })
+    .finally(function(){ setBusy(btn, false); });
+};
+$("authOpenSettings").onclick = openSettings;
+function optionLabel(w){
+  if (w.status === "approved") {
+    return w.stableName + " · approved v" + w.liveVersion + (w.pendingVersion ? " · v" + w.pendingVersion + " pending review" : "");
+  }
+  if (w.status === "proposed" && w.pendingVersion) return w.stableName + " · proposed v" + w.pendingVersion;
+  return w.stableName + " · " + w.status;
+}
+function renderExisting(){
+  var select = $("wfExisting");
+  var usable = workflowCache.filter(function(w){ return w.status !== "disabled"; });
+  select.innerHTML = "";
+  for (var i = 0; i < usable.length; i++) {
+    var opt = document.createElement("option");
+    opt.value = usable[i].id;
+    opt.textContent = optionLabel(usable[i]);
+    select.appendChild(opt);
+  }
+  $("existingWrap").hidden = usable.length === 0;
+}
 
 function health(){
   return fetch(base() + "/health")
@@ -1006,14 +1182,21 @@ function health(){
 }
 function loadWorkflows(){
   return api("/workflows").then(function(j){
-    var rows = (j.workflows || []).map(function(w){
+    workflowCache = j.workflows || [];
+    var rows = workflowCache.map(function(w){
+      var live = w.liveVersion ? "v" + w.liveVersion : "—";
+      if (w.pendingVersion && w.liveVersion) live += " (v" + w.pendingVersion + " pending)";
       return "<tr><td><b>" + esc(w.stableName) + "</b></td>" +
         "<td><span class='badge " + esc(w.status) + "'>" + esc(w.status) + "</span></td>" +
+        "<td>" + esc(live) + "</td>" +
         "<td><span class='mono'>" + esc(shortId(w.id)) + "</span></td></tr>";
     }).join("");
-    $("wfRows").innerHTML = rows || "<tr><td colspan='3' class='empty'>No workflows yet. Use the guided setup above.</td></tr>";
+    $("wfRows").innerHTML = rows || "<tr><td colspan='4' class='empty'>No workflows yet. Use the guided setup above.</td></tr>";
+    renderExisting();
   }).catch(function(err){
-    $("wfRows").innerHTML = "<tr><td colspan='3' class='empty'>" + esc(err.message || err) + "</td></tr>";
+    workflowCache = [];
+    renderExisting();
+    $("wfRows").innerHTML = "<tr><td colspan='4' class='empty'>" + esc(friendlyError(err)) + "</td></tr>";
   });
 }
 function loadKeys(){
@@ -1039,8 +1222,16 @@ $("keyCreate").onclick = function(){
   setBusy(btn, true, "Creating…");
   api("/mcp-keys", { method: "POST", body: JSON.stringify({ name: name, role: $("keyRole").value }) })
     .then(function(j){
+      var saved = false;
+      if (j.role === "owner" && !(localStorage.getItem("w2a.key") || "").trim()) {
+        // The tenant header stops working once an owner key exists, so keep using this key.
+        localStorage.setItem("w2a.key", j.plaintext);
+        $("mcpKey").value = j.plaintext;
+        saved = true;
+      }
       $("keyOut").hidden = false;
-      $("keyOut").textContent = "New key secret (copy now, shown once): " + j.plaintext;
+      $("keyOut").textContent = "New key secret (copy now, shown once): " + j.plaintext +
+        (saved ? "\\nThis owner key is also saved in this browser's settings, so this page keeps working." : "");
       toast("Key created. Copy the secret now.", "ok");
       loadKeys();
     })
@@ -1064,16 +1255,14 @@ $("metLoad").onclick = function(){
     .catch(function(err){ $("metOut").textContent = String(err.message || err); })
     .finally(function(){ setBusy(btn, false); });
 };
-$("settingsBtn").onclick = function(){
-  $("settingsPanel").open = true;
-  $("settingsPanel").scrollIntoView({ behavior: "smooth", block: "start" });
-};
+$("settingsBtn").onclick = openSettings;
 $("saveAuth").onclick = function(){
   localStorage.setItem("w2a.base", $("baseUrl").value.trim());
   localStorage.setItem("w2a.tenant", $("tenantId").value.trim());
   localStorage.setItem("w2a.key", $("mcpKey").value.trim());
   toast("Settings saved.", "ok");
   health();
+  loadWorkflows();
 };
 
 function initSettings(){
@@ -1084,7 +1273,7 @@ function initSettings(){
 function init(){
   restoreState();
   if (state.step >= 3 && !state.definition) {
-    state.definition = defaultDefinition(state.stableName || "search_students");
+    state.definition = defaultDefinition(state.stableName || "search_students", state.version);
   }
   initSettings();
   render(false);
