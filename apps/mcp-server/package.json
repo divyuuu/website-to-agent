@@ -12,15 +12,16 @@
     "@modelcontextprotocol/sdk": "^1.12.0",
     "@website-to-agent/auth": "workspace:*",
     "@website-to-agent/config": "workspace:*",
+    "@website-to-agent/database": "workspace:*",
+    "@website-to-agent/execution": "workspace:*",
     "@website-to-agent/observability": "workspace:*",
     "@website-to-agent/rate-limit": "workspace:*",
-    "@website-to-agent/database": "workspace:*",
     "@website-to-agent/tool-registry": "workspace:*",
-    "@website-to-agent/workflow-engine": "workspace:*",
     "fastify": "^5.2.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@website-to-agent/api": "workspace:*",
     "@website-to-agent/fixture-site": "workspace:*"
   }
 }

@@ -2,7 +2,7 @@
 
 Status: IN_PROGRESS (reopened by audit 2026-12-08, see bottom of file and AUDIT.md)
 Branch: feat/phase-6-hardening
-PR: TBD (link after merge)
+PR: #8 https://github.com/divyuuu/website-to-agent/pull/8
 Author: divyuuu
 Completed: 2026-10-30
 

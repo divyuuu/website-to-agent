@@ -1,11 +1,7 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import type { DatabaseSync } from "node:sqlite";
-import type { AuthContext } from "@website-to-agent/auth";
 import { percentile, eventCount } from "@website-to-agent/observability";
-
-function authOf(req: FastifyRequest): AuthContext {
-  return (req as unknown as { auth: AuthContext }).auth;
-}
+import { authOf } from "./http.js";
 
 function quantiles(values: number[]): { p50: number | null; p95: number | null } {
   const sorted = [...values].sort((a, b) => a - b);

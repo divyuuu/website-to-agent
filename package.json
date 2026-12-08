@@ -10,16 +10,23 @@
     "dev": "pnpm --filter ./apps/api dev",
     "mcp:dev": "pnpm --filter @website-to-agent/mcp-server dev",
     "fixture:dev": "pnpm --filter @website-to-agent/fixture-site dev",
+    "dev:all": "tsx scripts/dev-all.ts",
     "inspect": "pnpm --filter @website-to-agent/inspection inspect",
     "retention": "tsx packages/database/scripts/retention.ts",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "db:migrate": "tsx packages/database/scripts/migrate.ts"
+    "db:migrate": "tsx packages/database/scripts/migrate.ts",
+    "keys:create-owner": "tsx packages/auth/scripts/create-owner-key.ts",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.18.0",
+    "@playwright/test": "1.64.1",
     "@types/node": "^22.10.0",
+    "@website-to-agent/api": "workspace:*",
+    "@website-to-agent/fixture-site": "workspace:*",
     "eslint": "^9.18.0",
     "globals": "^17.13.0",
     "prettier": "^3.4.2",
@@ -27,5 +34,8 @@
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",
     "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

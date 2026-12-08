@@ -2,7 +2,7 @@
 
 Status: IN_PROGRESS (reopened by audit 2026-12-08, see bottom of file and AUDIT.md)
 Branch: feat/phase-5-auth
-PR: TBD (link after merge)
+PR: #7 https://github.com/divyuuu/website-to-agent/pull/7
 Author: divyuuu
 Completed: 2026-10-30
 

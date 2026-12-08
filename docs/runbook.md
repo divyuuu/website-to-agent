@@ -4,10 +4,13 @@ Author: divyuuu
 
 ## Services
 
-- Admin API: `pnpm dev` (port `API_PORT`, default 3000). Health: `GET /health`, `GET /ready`.
+- Everything locally: `pnpm dev:all` (fixture, API, MCP on one database; Ctrl+C stops all three).
+- Admin API: `pnpm dev` (port `API_PORT`, default 3000). Health: `GET /health`, `GET /ready`. UI: `/admin`.
 - MCP server: `pnpm mcp:dev` (port `MCP_PORT`, default 3001). Health: `GET /health`. Tools: `POST /mcp` with `x-mcp-key`.
-- Fixture site (local testing only): `pnpm fixture:dev` (port 4100, login demo/demo123).
-- Database: SQLite file at `DATABASE_PATH` (default `./data/app.db`).
+- Fixture site (local testing only): `pnpm fixture:dev` (port `FIXTURE_PORT`, default 4100, login demo/demo123).
+- Database: one SQLite file at `DATABASE_PATH` (default `./data/app.db`). A relative path is resolved against the
+  repo root, so the API, the MCP server and the scripts always open the same file. Each process logs the path at start.
+- Configuration: `.env` at the repo root is loaded by every entrypoint; shell variables win.
 
 ## Backup and restore
 
@@ -22,18 +25,32 @@ pnpm db:migrate
 
 ## Credentials
 
-- Create: `POST /mcp-keys { name, role }` as owner. Plaintext key is returned once — store it in the secret manager immediately.
+- First owner key: `pnpm keys:create-owner --tenant <id> [--name <label>]`. Printed once; audited as `key.create` by `cli`.
+- More keys: `POST /mcp-keys { name, role }` as owner. The plaintext is returned once — store it in the secret manager immediately.
 - Rotate: create a new key, switch the client, then `POST /mcp-keys/:id/revoke`.
-- Revoked or unknown keys get 401 on both API and MCP. Set `ALLOW_HEADER_AUTH=false` in production so the local `x-tenant-id` bootstrap is disabled.
+- Revoked or unknown keys get 401 on both API and MCP.
+- `x-tenant-id` header bootstrap: only when `NODE_ENV=development` (or `ALLOW_HEADER_AUTH=true`), and never for a
+  tenant that has an active owner key. Keep `NODE_ENV=production` (or `ALLOW_HEADER_AUTH=false`) on any shared host.
 
-## Kill switch drill (tested in `hardening.test.ts`)
+## Kill switch drill (tested in `hardening.test.ts` and `apps/mcp-server/src/parity.test.ts`)
 
 ```sh
 POST /workflows/:id/disable      # owner only, audited as workflow.disable
 POST /connections/:id/disable    # owner only, audited as connection.disable
+POST /workflows/:id/enable       # owner only, audited as workflow.enable
+POST /connections/:id/enable     # owner only, audited as connection.enable
 ```
 
-Disabled workflows disappear from MCP tool listing (only `approved` listed) and executions fail closed with 409. Disabled connections fail executions with `connection_disabled`.
+A disabled workflow or connection disappears from MCP `tools/list` and every call fails closed, on the API
+(409 `workflow_disabled` / `connection_disabled`) and over MCP alike: both use the same execution service.
+
+## Versions and approval
+
+- Each workflow version is `proposed`, then `approved` or `rejected` by an owner, and never edited afterwards.
+- The tool serves the highest approved version. Proposing v(n+1) keeps v(n) live until v(n+1) is approved.
+- Only one version can wait for review at a time. `GET /workflows/:id` lists every version with its status,
+  approver (`approved_by`) and time.
+- Migration `004_version_lifecycle.sql` backfilled existing rows from the old workflow status and the audit log.
 
 ## Retention
 
@@ -54,7 +71,7 @@ pnpm retention
 
 ## Incident response
 
-1. Leaked key: revoke it, check `audit_events` for `execution.run` rows under that tenant, rotate, set `ALLOW_HEADER_AUTH=false`.
+1. Leaked key: revoke it, check `audit_events` for `execution.run` rows with `actor = key:<id>`, rotate.
 2. Cross-tenant suspicion: run `pnpm test` (negative isolation tests), inspect `audit_events` for key/workflow changes.
 3. Unintended action: disable the workflow/connection first, then investigate the execution row + duration before re-enabling with a new approved version.
 
