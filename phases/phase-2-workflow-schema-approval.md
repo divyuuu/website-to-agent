@@ -52,3 +52,10 @@ Example tool in scope: `search_students`, `get_latest_test_results` (read-only).
 - API flow verified: create -> direct approve 409 -> bad propose 400 -> propose 200 -> approve 200, cross-tenant 404, tenant B list empty
 - Tenant scoping via x-tenant-id (temporary until Phase 5 credentials)
 - Rollback: revert merge commit of this phase PR
+
+## Audit note (2026-12-08)
+
+Status stays DONE: schema and approval verified (`AUDIT.md` W8, W9). Gaps tracked elsewhere:
+
+- Approval is stored on `workflows`, not per version; `approved_by` is never written; `propose` and `reject` are not audited. You can't propose v2 after approval (AUDIT B6, tracked in Phase 4 / Phase 7).
+- PR link: #4 (`feat/phase-2-workflow`).

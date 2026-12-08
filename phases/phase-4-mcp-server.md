@@ -1,6 +1,6 @@
 # Phase 4 — MCP Server
 
-Status: DONE
+Status: IN_PROGRESS (reopened by audit 2026-12-08, see bottom of file and AUDIT.md)
 Branch: feat/phase-4-mcp
 PR: TBD (link after merge)
 Author: divyuuu
@@ -51,3 +51,13 @@ This is the product promise: website becomes agent-callable tools.
 - Registry: version pinning tested (v2 resolution), input shape bounded (maxLength 200 cap)
 - Migration runner now idempotent (schema_migrations + PRAGMA guard); fixes double-migrate on shared DB files
 - Rollback: revert merge commit of this phase PR
+
+## Audit (2026-12-08): reopened, IN_PROGRESS
+
+Why it's not DONE (details and evidence in `AUDIT.md`):
+
+- Exit criterion 3 fails: an approved workflow can't get a v2 (`409 cannot propose from approved`), so a fix needs a new tool name (B6).
+- The documented dev setup (`pnpm dev` + `pnpm mcp:dev`) uses two different SQLite files, so a key created through the API gets `401` from MCP (B3). It works only with one absolute `DATABASE_PATH`.
+- Not done: manual test with Claude Desktop / Claude Code.
+
+Closes when Phase 7 items P7-3, P7-5 and P7-8 are merged. PR link (original): #6.

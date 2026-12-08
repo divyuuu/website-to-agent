@@ -35,3 +35,6 @@ logs/
 Thumbs.db
 .vscode/
 .idea/
+
+# local agent settings (per-machine)
+.claude/settings.local.json

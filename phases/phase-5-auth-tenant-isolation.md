@@ -1,6 +1,6 @@
 # Phase 5 — Auth + Tenant Isolation + Audit
 
-Status: DONE
+Status: IN_PROGRESS (reopened by audit 2026-12-08, see bottom of file and AUDIT.md)
 Branch: feat/phase-5-auth
 PR: TBD (link after merge)
 Author: divyuuu
@@ -54,3 +54,14 @@ Without this, it is a demo, not a product.
 - Negative tests: cross-tenant 404s, viewer 403s, revoked 401s, unauthenticated 401s
 - `ALLOW_HEADER_AUTH` gates the local header bootstrap (set false in production)
 - Rollback: revert merge commit of this phase PR
+
+## Audit (2026-12-08): reopened, IN_PROGRESS
+
+Why it's not DONE (details and evidence in `AUDIT.md`):
+
+- MCP tool calls write `execution_runs` but no `audit_events` row (B5).
+- Viewer keys can execute tools over MCP, while the API requires operator (B7).
+- `ALLOW_HEADER_AUTH` defaults on: an `x-tenant-id` header gives owner access to *any* tenant, including tenants with keys (B4).
+- Scope item missing: encrypted secret store. Credentials `demo/demo123` are hardcoded in the runner.
+
+Closes when Phase 7 items P7-2, P7-4 and P7-6 are merged; the encrypted store moves to Phase 9. PR link (original): #7.

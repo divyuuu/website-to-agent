@@ -24,13 +24,20 @@ Workflow: branch -> commit -> PR -> merge to `main`. No direct pushes to `main`.
 | 1 | Fixture Site + Inspection | Local demo site + Playwright inspection JSON | DONE |
 | 2 | Workflow Schema + Approval | Declarative schema, validation, approve/reject | DONE |
 | 3 | Execution Engine | Run approved read-only workflow + verify outcome | DONE |
-| 4 | MCP Server | Expose 1-2 tools via MCP, call from real MCP client | DONE |
-| 5 | Auth + Tenant Isolation + Audit | Multi-tenant isolation, credentials, audit log | DONE |
-| 6 | Hardening + Pilot Ready | Rate limits, redaction, E2E/regression, runbook | DONE |
+| 4 | MCP Server | Expose 1-2 tools via MCP, call from real MCP client | IN_PROGRESS (reopened by audit) |
+| 5 | Auth + Tenant Isolation + Audit | Multi-tenant isolation, credentials, audit log | IN_PROGRESS (reopened by audit) |
+| 6 | Hardening + Pilot Ready | Rate limits, redaction, E2E/regression, runbook | IN_PROGRESS (reopened by audit) |
+| 7 | Fix + Stabilize | Fix every audit defect, green baseline, E2E harness, CI green | NOT_STARTED (awaiting owner approval) |
+| 8 | Web Dashboard | `apps/web`: onboarding wizard, workflows, executions, keys, audit, connect-your-agent | NOT_STARTED |
+| 9 | One Real Public Website | https allowlist + SSRF guards + encrypted per-connection credentials, one real read-only site | NOT_STARTED |
+| 10 | AI-Assisted Drafting | LLM turns inspection output into a schema-validated draft, human approval required | NOT_STARTED |
+| 11 | Deploy + Demo | Docker Compose, Lightsail guide, seed data, README media, 60-second demo | NOT_STARTED |
 
 ## How to update this memory
 
 - Each phase file has `Status: NOT_STARTED | IN_PROGRESS | BLOCKED_NEED_HUMAN | DONE`.
+- Only one phase is open at a time (the audit-reopened 4–6 close through Phase 7).
+- Use the `phase` skill (`.claude/skills/phase/SKILL.md`) to start or finish a phase.
 - When a phase starts: set to IN_PROGRESS + branch name + date.
 - When blocked on human: set to BLOCKED_NEED_HUMAN + what is needed from owner.
 - When done: set to DONE + PR link + test evidence + known limitations.
@@ -46,6 +53,8 @@ Workflow: branch -> commit -> PR -> merge to `main`. No direct pushes to `main`.
 - Phase 5 DONE on branch `feat/phase-5-auth` (2026-10-30). Evidence: 15 files/33 tests green, keys/roles/revocation/isolation verified.
 - Phase 6 DONE on branch `feat/phase-6-hardening` (2026-10-30). Evidence: 19 files/41 tests green, kill switch + limits + metrics + runbook.
 - Pilot ready. Tag `v0.1.0` after merge. See phase-6 file for known limitations.
+- After Phase 6: PRs #9–#11 added the `/admin` UI and the guided wizard (no phase file).
+- **Audit 2026-12-08** (`phases/AUDIT.md`, branch `chore/audit-and-claude-setup`): lint, typecheck and 42 tests green, but 5 high-severity defects were found (limiter leak, MCP kill-switch bypass, split dev DBs, header owner bootstrap, unaudited MCP calls). Phases 4, 5 and 6 were reopened to IN_PROGRESS. Roadmap Phases 7–11 were added. **Next: Phase 7, after owner approval.**
 
 ## Rollback rule
 
