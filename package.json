@@ -16,7 +16,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "db:migrate": "tsx packages/database/scripts/migrate.ts"
+    "db:migrate": "tsx packages/database/scripts/migrate.ts",
+    "keys:create-owner": "tsx packages/auth/scripts/create-owner-key.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
