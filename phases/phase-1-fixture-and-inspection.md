@@ -2,7 +2,7 @@
 
 Status: DONE
 Branch: feat/phase-1-fixture
-PR: TBD (link after merge)
+PR: #3 https://github.com/divyuuu/website-to-agent/pull/3
 Author: divyuuu
 Completed: 2026-10-30
 
