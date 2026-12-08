@@ -1,6 +1,6 @@
 # Phase 7 — Fix + Stabilize
 
-Status: IN_PROGRESS
+Status: BLOCKED_NEED_HUMAN (code complete, waiting on the owner: see "Blocked" below)
 Branch: fix/phase-7-stabilize
 Started: 2026-12-08
 PR: —
@@ -60,3 +60,92 @@ Fix every defect in `phases/AUDIT.md` and reach a fully green baseline that late
 - Decide what happens to the `packages/discovery` WIP (P7-13).
 - Run the Claude Code / Claude Desktop manual check (P7-8).
 - Approve the merge.
+
+## Blocked (2026-12-08)
+
+All code work for P7-1 to P7-7, P7-9 to P7-12 and P7-14 is done and verified (evidence below). Three items need the owner:
+
+1. **P7-8 manual check (acceptance 7).** With the branch checked out: `pnpm install && pnpm db:migrate && pnpm dev:all`, approve `search_students` in `http://localhost:3000/admin`, create an `operator` key (Advanced tools), then
+   `claude mcp add --transport http website-to-agent http://localhost:3001/mcp --header "x-mcp-key: <key>"` and ask Claude Code to look up STU-002 with `search_students`. Report whether it listed and called the tool. Full steps: `docs/connect-your-agent.md`.
+2. **P7-13 decision (AUDIT B10).** The untracked `packages/discovery/` and `final_phases/` in the owner's working copy still break `pnpm install --frozen-lockfile` there. Choose: park them on their own branch (e.g. `wip/discovery`, not merged), or delete them. Nothing was touched yet.
+3. **Merge approval** for the Phase 7 PR once CI is green.
+
+## Evidence (2026-12-08)
+
+Environment: Windows 11, Node v22.16.0, pnpm 10.0.0, Playwright/Chromium 1.64.1. Commands run in this session on `fix/phase-7-stabilize`.
+
+### Regression tests written first and run against the unfixed code
+
+`pnpm vitest run` on the four new regression files before any fix: **20 failed, 6 passed** (the 6 cover behavior that was already right and is now locked in). Then E2E against the unchanged `/admin`: **12 of 12 failed**.
+
+| Audit item | Regression test | Before the fix | After |
+|---|---|---|---|
+| B1 limiter leak | `apps/api/src/regressions.test.ts` "B1"; `packages/execution` "releases the concurrency slot on every path" | `[404,404,429,429,429,429,429]` | `[404,404,404,404,400,400,400]` |
+| B2 MCP ignores disabled connection | `apps/mcp-server/src/regressions.test.ts` "B2"; `tool-registry` "hides tools…"; `parity.test.ts` "fails closed…" | tool listed after disable | not listed, call refused, no run row |
+| B3 three databases | `packages/database/src/path.test.ts`; `packages/config/src/index.test.ts`; fresh-clone run below | `'./data/app.db'` (relative) | absolute repo-root path, same from any cwd |
+| B4 header owner of any tenant | API regressions "B4" ×2; `owner-key.test.ts`; `keys.test.ts` bootstrap | `200` for both | `401` outside development and once an owner key exists |
+| B5 MCP not audited | MCP regressions "B5"; parity "identical rows" | `[]` audit rows | one `execution.run` per call, actor `key:<id>` |
+| B6 no v2 after approval | API regressions "B6" ×3; parity "v1 while v2 proposed"; `migration-004.test.ts` | `409` propose, `404` enable | v2 proposed while v1 serves; re-enable audited |
+| B7 viewer executes over MCP | MCP regressions "B7"; parity "refuses viewers" | call succeeded | `forbidden`, no run row |
+| B8 mislabeled extract | `runner-security.test.ts` "maps fields to columns…" ×3 | unmapped arrays | `{student_id, name, results}` objects (opt-in `extract.columns`) |
+| B9 390 px clipping | `e2e/admin.spec.ts` (every checkpoint at 390 px) | `h2#step1Title outside viewport (37..665 of 390)` + 6 more | no offenders |
+| B12 raw errors / non-string input | API regressions "B12" ×2; MCP "B12"; execution "redacts runner errors" | `200` with Playwright error; key text in MCP error | `400 invalid_input`; `[redacted]` |
+| B14 cannot reuse a workflow | e2e "continues an existing workflow" | picker missing (count 0) | continues to step 5 and runs |
+| B15 weak rate-limit test | rewritten `hardening.test.ts` + API regressions "B15" | old test accepted `409` | strict `200` then `429` + `retry-after` |
+| P7-7 origin guard | `runner-security.test.ts` (redirect, link click, subresource, injection, oversized) | off-origin server hit (`/steal?via=redirect`, `/pixel.png`) | zero off-origin hits |
+
+Not shown failing first: **B13** (the before-run of the happy-path E2E stopped earlier at an axe contrast failure; the stale list itself was reproduced in the audit), **B10/B11** (no code test: B11 is a file removal, B10 is the owner's decision above).
+
+### Found and fixed during this phase
+
+- **Redirects bypassed `page.route`**: `route.continue()` follows redirects inside the browser; the off-origin server was hit. The guard now fetches on-origin requests with `maxRedirects: 0` and checks every `Location`.
+- **`__name is not defined` under `pnpm dev`**: a function passed to `page.evaluate` was wrapped by tsx/esbuild; every extract step failed in the real app while unit tests passed. Caught by the first E2E run; fixed by sending source text, with a unit test.
+- **Primary button contrast 3.6:1** (axe serious) and **unfocusable scrolling step rail** on mobile (axe serious): fixed.
+
+### verify (final code, 2026-12-08)
+
+| Gate | Result | Time | Notes |
+|------|--------|------|-------|
+| Install (`--frozen-lockfile`) | PASS | 2s | |
+| Lint | PASS | 6s | |
+| Typecheck | PASS | 8s | |
+| Unit (packages) | PASS | 19s | 67 tests |
+| API integration | PASS | 10s | 19 tests |
+| MCP contract + parity | PASS | 22s | 10 tests |
+| E2E | PASS | 83s | 12 tests (6 flows × 1440 px and 390 px), axe serious/critical 0, 0 console errors |
+| Build | NOT CONFIGURED | – | no build step until Phase 8 (apps run via tsx) |
+| Migrations ×2 on a temp DB | PASS | 3s + 3s | idempotent |
+| Skipped tests | PASS | – | none |
+| Secrets in diff | PASS | – | only two deliberate fake keys (`w2a_0123456789abcdef…`) used by redaction tests |
+
+Overall: PASS. Total 96 Vitest tests + 12 E2E tests.
+
+### Fresh clone (acceptance 2)
+
+`git clone` of the branch → `pnpm install --frozen-lockfile` → `pnpm db:migrate` → `API_PORT=3100 MCP_PORT=3101 FIXTURE_PORT=4200 pnpm dev:all` (spare ports; no `DATABASE_PATH` set):
+- all three processes logged the same `<clone>/data/app.db`; no `apps/*/data` directories were created;
+- Playwright drove `/admin`: connect → create → propose → approve → run = `succeeded`, 0 console errors; created an `operator` key in Advanced tools;
+- MCP SDK client with that key: `tools/list → ["search_students"]`, `tools/call` STU-002 → `succeeded`, `{"student_id":"STU-002","name":"Diya Patel","results":"Math:76, English:84"}` in 1013 ms;
+- DB: 2 `execution_runs` (succeeded), audit `workflow.propose`, `workflow.approve`, `execution.run` ×2 (the MCP one under `key:<id>`), `key.create`;
+- `pnpm keys:create-owner --tenant default` printed an owner key; the `x-tenant-id: default` header then got `401`; an invalid tenant id exits with usage;
+- killing the fixture process made `dev:all` stop the API and MCP and release all three ports.
+
+### UI check (ui-test)
+
+Screenshots for every step at 1440 px and 390 px are in `test-results/ui/` (CI uploads them as the `ui-screenshots` artifact). Reviewed by eye: no clipping, readable contrast, result table with labelled columns, mobile picker stacked full width. Full-page captures are taken from the top of the page so the sticky header is not drawn mid-page.
+
+## Known limitations
+
+- Header bootstrap stops once the tenant has an **active owner key** (the scope said "no keys"): an operator key created for an agent must not lock the local admin page out. Outside `NODE_ENV=development` it is off either way.
+- Rate-limit and metric counters live in each process: the API and the MCP server keep separate budgets per tenant.
+- `execution_runs` stores status and duration only, not results or error text (Phase 8 adds `result_json`).
+- Every run launches a new Chromium (~0.7–1.5 s overhead). The demo login `demo/demo123` is still hardcoded for `authenticated_session` (Phase 9: per-connection encrypted credentials).
+- The origin guard covers HTTP(S) requests; WebSocket connections are not intercepted yet (add `routeWebSocket` before Phase 9's real site).
+- `GET /metrics` `authFailures` is still a process-wide counter.
+- Claude Desktop is documented as unverified; only Claude Code is in the manual check.
+- Commit `33ce80f` does not include the lockfile link for `@website-to-agent/config` (added two commits later); install from that single commit needs a non-frozen install.
+
+## Rollback
+
+- Revert the merge: `git revert -m 1 <merge-sha>` (filled in after merge).
+- DB: migration `004_version_lifecycle.sql` is forward-only. Reverting the code leaves the new `status` / `approved_at` columns in place and the old code ignores them. **Hazard:** the old code serves the highest version of any workflow whose status is `approved`, so a workflow with v1 live and v2 still *proposed* would serve the unapproved v2 after a revert. Before reverting: approve or reject every pending version (`SELECT workflow_id, version FROM workflow_versions WHERE status = 'proposed'`), or restore the pre-upgrade backup (`docs/runbook.md`).
