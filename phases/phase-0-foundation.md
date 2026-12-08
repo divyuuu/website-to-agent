@@ -67,3 +67,12 @@ Without this, later phases drift (duplicate schemas, secrets in git, broken setu
 - Attribution grep for Muse/OpenCode/LLM/Generated-by: no matches
 - LICENSE: MIT (c) divyuuu (default, change on request)
 - Rollback: revert merge commit of this phase PR
+
+## Audit note (2026-12-08)
+
+Status stays DONE: the exit criteria hold on a clean clone (see `AUDIT.md` W1–W5). Gaps found:
+
+- `infra/compose.yaml` cannot build: there's no Dockerfile and `build: ../..` points outside the repo (AUDIT B11). Fix in Phase 7 (remove or repair), full stack in Phase 11.
+- README `cp .env.example .env` has no effect because nothing loads `.env` (AUDIT B3). Fix in Phase 7.
+- Evidence above records Node 24.18 / pnpm 12.8; the audit machine runs Node 22.16 / pnpm 10.0 (`packageManager` pin). There's no `engines` field.
+- PR link: #2 (`chore/phase-0-foundation`).

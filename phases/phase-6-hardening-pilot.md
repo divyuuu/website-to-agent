@@ -1,6 +1,6 @@
 # Phase 6 — Hardening + Pilot Ready
 
-Status: DONE
+Status: IN_PROGRESS (reopened by audit 2026-12-08, see bottom of file and AUDIT.md)
 Branch: feat/phase-6-hardening
 PR: TBD (link after merge)
 Author: divyuuu
@@ -63,3 +63,15 @@ Differentiator is reliability + diagnosable failures, not feature count.
 - SQLite + in-process execution, single region. No worker fleet yet.
 - MCP transport is Streamable HTTP, tested with the official SDK Client. Empty tenants surface SDK -32601 (no leak).
 - Rate/auth counters are per-process memory; DB stats are durable.
+
+## Audit (2026-12-08): reopened, IN_PROGRESS
+
+Why it's not DONE (details and evidence in `AUDIT.md`):
+
+- Kill switch bypass: with a disabled connection the API returns 409, but MCP still lists and runs the tool (B2).
+- Concurrency slots leak on every early-return path of `POST /executions`. After 2 bad requests the tenant gets 429 until restart (B1). The rate-limit test only passes because of this leak (B15).
+- Exit criterion 1 security tests (SSRF, redirect, prompt-injection text) don't exist; the runner has no request or redirect guard.
+- Scope items missing: circuit breaker, per-tenant quotas.
+- Tag `v0.1.0` was cut on `95d5015` with these bugs present.
+
+Closes when Phase 7 items P7-1, P7-2 and P7-7 are merged. PR link (original): #8.

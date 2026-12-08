@@ -51,3 +51,12 @@ Proves the task actually succeeded, not just that Playwright did not throw.
 - Note: execution runs in-process with isolated browser context per run; dedicated worker process deferred (extraction when scaling)
 - Fixture demo login (demo/demo123) used for localhost only; secret store comes in Phase 5
 - Rollback: revert merge commit of this phase PR
+
+## Audit note (2026-12-08)
+
+Status stays DONE: runner and idempotency verified (`AUDIT.md` W10, W11). Gaps:
+
+- `extract` ignores `fields` and returns raw `<td>` text, so `["subject","score","test_date"]` labels rows that are really `[ID, Name, Results]` (AUDIT B8). Fix in Phase 7.
+- Non-string inputs reach Playwright and return HTTP 200 with a raw error (AUDIT B12).
+- Deferred, still missing: `apps/worker`, states `queued/needs_approval/cancelled`, redacted trace references.
+- PR link: #5 (`feat/phase-3-execution`).
