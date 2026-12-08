@@ -56,8 +56,25 @@ const extractStep = z
     extract: z
       .object({
         fields: z.array(z.string().regex(/^[a-z][a-z0-9_]*$/)).min(1).max(20),
+        /**
+         * Opt-in (B8): map each field to a results-table column by its header text
+         * (case-insensitive). With columns, rows are objects keyed by field; without,
+         * rows stay the legacy arrays of every cell, so approved v1 definitions keep working.
+         */
+        columns: z.record(z.string().trim().min(1).max(120)).optional(),
       })
-      .strict(),
+      .strict()
+      .superRefine((ex, ctx) => {
+        if (!ex.columns) return;
+        const fields = new Set(ex.fields);
+        const keys = Object.keys(ex.columns);
+        for (const k of keys) {
+          if (!fields.has(k)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `columns.${k} is not one of fields` });
+        }
+        for (const f of ex.fields) {
+          if (!(f in ex.columns)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `columns is missing field ${f}` });
+        }
+      }),
   })
   .strict();
 
