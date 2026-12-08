@@ -47,6 +47,9 @@ importers:
       '@website-to-agent/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@website-to-agent/execution':
+        specifier: workspace:*
+        version: link:../../packages/execution
       '@website-to-agent/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -84,6 +87,9 @@ importers:
       '@website-to-agent/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@website-to-agent/execution':
+        specifier: workspace:*
+        version: link:../../packages/execution
       '@website-to-agent/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -93,9 +99,6 @@ importers:
       '@website-to-agent/tool-registry':
         specifier: workspace:*
         version: link:../../packages/tool-registry
-      '@website-to-agent/workflow-engine':
-        specifier: workspace:*
-        version: link:../../packages/workflow-engine
       fastify:
         specifier: ^5.2.0
         version: 5.12.7
@@ -103,12 +106,18 @@ importers:
         specifier: ^3.23.8
         version: 3.25.76
     devDependencies:
+      '@website-to-agent/api':
+        specifier: workspace:*
+        version: link:../api
       '@website-to-agent/fixture-site':
         specifier: workspace:*
         version: link:../../packages/test-fixtures/site
 
   packages/auth:
-    devDependencies:
+    dependencies:
+      '@website-to-agent/config':
+        specifier: workspace:*
+        version: link:../config
       '@website-to-agent/database':
         specifier: workspace:*
         version: link:../database
@@ -121,7 +130,39 @@ importers:
         specifier: ^3.23.8
         version: 3.25.76
 
-  packages/database: {}
+  packages/database:
+    dependencies:
+      '@website-to-agent/config':
+        specifier: workspace:*
+        version: link:../config
+
+  packages/execution:
+    dependencies:
+      '@website-to-agent/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@website-to-agent/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@website-to-agent/rate-limit':
+        specifier: workspace:*
+        version: link:../rate-limit
+      '@website-to-agent/secrets':
+        specifier: workspace:*
+        version: link:../secrets
+      '@website-to-agent/tool-registry':
+        specifier: workspace:*
+        version: link:../tool-registry
+      '@website-to-agent/workflow-engine':
+        specifier: workspace:*
+        version: link:../workflow-engine
+      zod:
+        specifier: ^3.23.8
+        version: 3.25.76
+    devDependencies:
+      '@website-to-agent/database':
+        specifier: workspace:*
+        version: link:../database
 
   packages/inspection:
     dependencies:

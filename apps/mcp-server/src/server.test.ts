@@ -47,7 +47,7 @@ function seedTenant(dbPath: string, tenant: string, baseUrl: string): string {
     "INSERT INTO workflows (id, tenant_id, connection_id, stable_name, status) VALUES (?, ?, ?, ?, 'approved')"
   ).run(wf, tenant, conn, "search_students");
   db.prepare(
-    "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, definition, approved_by) VALUES (?, ?, ?, ?, ?, ?)"
+    "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, definition, approved_by, status) VALUES (?, ?, ?, ?, ?, ?, 'approved')"
   ).run(randomUUID(), wf, tenant, 1, JSON.stringify(definition), tenant);
   const { plaintext } = createMcpKey(db, tenant, "test-key", "operator");
   db.close();

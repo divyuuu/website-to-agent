@@ -12,6 +12,7 @@
     "@website-to-agent/auth": "workspace:*",
     "@website-to-agent/config": "workspace:*",
     "@website-to-agent/database": "workspace:*",
+    "@website-to-agent/execution": "workspace:*",
     "@website-to-agent/observability": "workspace:*",
     "@website-to-agent/rate-limit": "workspace:*",
     "@website-to-agent/secrets": "workspace:*",
@@ -21,5 +22,8 @@
   },
   "devDependencies": {
     "@website-to-agent/fixture-site": "workspace:*"
+  },
+  "exports": {
+    ".": "./src/index.ts"
   }
 }
