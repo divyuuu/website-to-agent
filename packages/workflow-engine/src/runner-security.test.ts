@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { runWorkflow } from "./runner.js";
+import { READ_TABLE_SCRIPT, runWorkflow } from "./runner.js";
 import type { WorkflowDefinition } from "./schema.js";
 
 // P7-7 (runner origin guard, Phase 6 security gaps) and B8 (extract column mapping).
@@ -145,6 +145,13 @@ describe("runner origin guard (P7-7)", () => {
 });
 
 describe("extract column mapping (B8)", () => {
+  it("ships the table reader to the browser as plain source, not a transpiled function", () => {
+    // A transpiled function can reference esbuild's __name helper, which is undefined in the page.
+    expect(typeof READ_TABLE_SCRIPT).toBe("string");
+    expect(READ_TABLE_SCRIPT).not.toContain("__name");
+    expect(() => new Function(`return ${READ_TABLE_SCRIPT.replace(/document/g, "({ querySelector: () => null })")}`)).not.toThrow();
+  });
+
   it("maps fields to columns by header text when extract.columns is set", async () => {
     const result = await runWorkflow({
       baseUrl: siteBase,

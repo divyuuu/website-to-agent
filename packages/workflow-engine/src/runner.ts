@@ -43,22 +43,29 @@ interface TableData {
   rows: string[][];
 }
 
-/** Reads the first table on the page: header texts and every body row's cell texts. */
+/**
+ * Reads the first table on the page: header texts and every body row's cell texts.
+ * Kept as a source string on purpose: a function passed to page.evaluate is
+ * serialized, and tsx/esbuild may wrap nested functions with a `__name` helper
+ * that does not exist in the browser (it broke runs under `pnpm dev`).
+ */
+export const READ_TABLE_SCRIPT = `(() => {
+  const table = document.querySelector("table");
+  if (!table) return { headers: [], rows: [] };
+  let headerCells = Array.from(table.querySelectorAll("thead th"));
+  if (!headerCells.length) {
+    const first = table.querySelector("tr");
+    headerCells = first ? Array.from(first.querySelectorAll("th")) : [];
+  }
+  const text = (el) => (el.innerText ?? el.textContent ?? "").trim();
+  return {
+    headers: headerCells.map(text),
+    rows: Array.from(table.querySelectorAll("tbody tr")).map((tr) => Array.from(tr.querySelectorAll("td")).map(text)),
+  };
+})()`;
+
 async function readTable(page: Page): Promise<TableData> {
-  return page.evaluate(() => {
-    const table = document.querySelector("table");
-    if (!table) return { headers: [], rows: [] };
-    let headerCells = Array.from(table.querySelectorAll("thead th"));
-    if (!headerCells.length) {
-      const first = table.querySelector("tr");
-      headerCells = first ? Array.from(first.querySelectorAll("th")) : [];
-    }
-    const text = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").trim();
-    return {
-      headers: headerCells.map(text),
-      rows: Array.from(table.querySelectorAll("tbody tr")).map((tr) => Array.from(tr.querySelectorAll("td")).map(text)),
-    };
-  });
+  return (await page.evaluate(READ_TABLE_SCRIPT)) as TableData;
 }
 
 /** Maps extract fields to columns by header text; throws when a header is missing. */
