@@ -1,4 +1,7 @@
+import { loadDotEnv } from "@website-to-agent/config";
 import { openDatabase, runMigrations, databasePathFromEnv } from "../src/index.js";
+
+loadDotEnv();
 
 const path = databasePathFromEnv();
 const db = openDatabase(path);

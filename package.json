@@ -10,6 +10,7 @@
     "dev": "pnpm --filter ./apps/api dev",
     "mcp:dev": "pnpm --filter @website-to-agent/mcp-server dev",
     "fixture:dev": "pnpm --filter @website-to-agent/fixture-site dev",
+    "dev:all": "tsx scripts/dev-all.ts",
     "inspect": "pnpm --filter @website-to-agent/inspection inspect",
     "retention": "tsx packages/database/scripts/retention.ts",
     "test": "vitest run",
@@ -27,5 +28,8 @@
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",
     "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }
