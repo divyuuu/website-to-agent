@@ -1,15 +1,17 @@
 # Phase 8 — Web Dashboard
 
-Status: NOT_STARTED
-Branch: feat/phase-8-web-dashboard (to create)
+Status: IN_PROGRESS
+Branch: feat/phase-8-web-dashboard
+Started: 2026-12-28
 PR: —
+Approved by owner 2026-12-28: start of phase, the Vite + React stack below, and all remaining decisions for this phase (delegated).
 Author: divyuuu
 
 ## Goal
 
 A polished, responsive web app that makes the whole product usable and demoable without curl: add a site, inspect it, build and approve a workflow, run it, see history and audit, manage keys, and connect an agent.
 
-## Stack (proposed, needs owner approval)
+## Stack (approved by owner 2026-12-28)
 
 **Recommended: Vite + React + TypeScript + Tailwind CSS + shadcn/ui + TanStack Query + React Router**, built to static files and served by the API at `/app` (`@fastify/static`).
 
