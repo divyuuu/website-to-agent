@@ -1,9 +1,10 @@
 # Phase 8 — Web Dashboard
 
-Status: IN_PROGRESS
+Status: DONE
 Branch: feat/phase-8-web-dashboard
 Started: 2026-12-28
-PR: —
+Finished: 2026-12-28
+PR: https://github.com/divyuuu/website-to-agent/pull/14
 Approved by owner 2026-12-28: start of phase, the Vite + React stack below, and all remaining decisions for this phase (delegated).
 Author: divyuuu
 
@@ -88,7 +89,7 @@ New dependencies to approve: `react`, `react-dom`, `react-router`, `@tanstack/re
 - **Auth compared the raw URL** while the router matches the decoded one, so `/%6dcp-keys` skipped the key check. It never returned data (the handler crashed with a 500 that showed an internal message). Every matched route now needs a key unless it is on a short public list, and 500 answers say only "internal error".
 - **Phone layout**: a long command made the Connect page wider than the screen. Fixed, and the clipping check now looks at command boxes too.
 - **Retention** ignored the new inspections, and its test only ran a copy of the SQL. Both now use one tested function.
-- **Off-origin checks** that let error text pass whatever it said (`toMatchObject` with a regex) were replaced with real matches.
+- **Some new tests** accepted any error text (`toMatchObject` with a regex checks nothing). They now use `expect.stringMatching`.
 
 ## Known limitations
 
