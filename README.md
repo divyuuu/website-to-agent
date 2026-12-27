@@ -9,9 +9,9 @@
 
 Many websites have no API, so an AI agent has to click around and guess. Website-to-Agent replaces the guessing with a fixed recipe: you describe one read-only task (for example "search for a student and read the results table"), a human approves it, and it becomes a tool that agents call through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io).
 
-> **Project status:** the core works end to end on your own machine, against the demo site included in this repo. Real public websites, a full dashboard and deployment are still [on the roadmap](#roadmap).
+> **Project status:** the core works end to end on your own machine, against the demo site included in this repo. Real public websites, AI-assisted drafting and deployment are still [on the roadmap](#roadmap).
 
-![The review step of the admin wizard, listing exactly what a workflow will do before it is approved](docs/images/admin-review.png)
+![The dashboard's review step, listing exactly what a workflow will do before an owner approves it](docs/images/dashboard-review.png)
 
 ## Contents
 
@@ -42,21 +42,21 @@ flowchart LR
     F --> G[Structured result and audit log entry]
 ```
 
-1. **Connect** a website by its base URL.
-2. **Describe** the task as a declarative workflow: open a page, fill a field, click, check, read a table.
+1. **Connect** a website by its base URL and let the dashboard inspect a page.
+2. **Describe** the task as a declarative workflow: open a page, fill a field, click, check, read a table. The first draft is built from what was found on the page.
 3. **Approve** it. Nothing runs without an owner's sign-off, and an approved version can never be edited.
 4. **Call** it. Agents see it as a normal MCP tool with typed inputs and get JSON back.
 
 ## Features
 
-- **Guided setup UI** at `/admin`: five steps from connecting a site to running a workflow, on desktop and mobile.
+- **Web dashboard** at `/app`: guided setup, version comparison, run history with results, audit log, API keys and a page that connects your agent. Works on desktop and mobile.
+- **Page inspection** that lists a page's fields, buttons and tables, and drafts the workflow steps from them.
 - **MCP server** over Streamable HTTP, listing only the tools your tenant has approved.
-- **REST API** for connections, workflows, executions, keys and metrics.
+- **REST API** for everything the dashboard does.
 - **Safe versioning:** version 1 keeps serving agents while version 2 waits for approval.
 - **Roles and API keys:** `owner`, `operator` and `viewer`, with instant revocation.
 - **Kill switch:** disable a workflow or a whole website, and its tools disappear from MCP immediately.
 - **Audit log, rate limits, concurrency limits and metrics** for every tenant.
-- **Page inspection CLI** that lists a page's fields, buttons and tables to help you write workflows.
 
 ## Quick start
 
@@ -70,26 +70,34 @@ pnpm install
 pnpm --filter @website-to-agent/workflow-engine exec playwright install chromium   # once
 cp .env.example .env                                                               # optional, defaults work
 pnpm db:migrate
+pnpm keys:create-owner --tenant my-team                                            # prints your key once, copy it
 pnpm dev:all
 ```
 
-`pnpm dev:all` starts everything on one shared SQLite database:
+`pnpm dev:all` builds the dashboard and starts everything on one shared SQLite database:
 
 | Service | Address |
 |---|---|
-| Admin UI and REST API | http://localhost:3000/admin |
+| Dashboard | http://localhost:3000/app |
+| REST API | http://localhost:3000 |
 | MCP server | http://localhost:3001/mcp |
 | Demo school website | http://localhost:4100 (login `demo` / `demo123`) |
 
-Open **http://localhost:3000/admin** and follow the five steps. The example workflow is already filled in, so you can approve it and run it with student ID `STU-001`:
+Then build your first tool:
 
-![The admin wizard after a successful run, showing the extracted student row](docs/images/admin-result.png)
+1. Open **http://localhost:3000/app** and sign in with the key you copied.
+2. Choose **New workflow** and add the website `http://localhost:4100`.
+3. Enter the page path `/students`, tick **Sign in first** and choose **Inspect page**.
+4. Check the drafted steps, send them for review, and approve version 1.
+5. Run it with student ID `STU-001`:
+
+![The dashboard after a successful run, showing the extracted student row](docs/images/dashboard-run.png)
 
 ## Connect an AI agent
 
-1. In `/admin`, finish the five steps so that `search_students` is approved.
-2. Open **Advanced tools → API keys** and create a key with the `operator` role. Copy it right away: it is shown only once.
-3. Point your MCP client at `http://localhost:3001/mcp` with the key in the `x-mcp-key` header. For Claude Code:
+1. In the dashboard, open **Connect an agent** and choose **Create an agent key**. Copy the key: it is shown only once.
+2. Choose **Test connection** to see the tools your agent will get.
+3. Copy the ready-made command for Claude Code and run it in a terminal. It looks like this:
 
    ```sh
    claude mcp add --transport http website-to-agent http://localhost:3001/mcp \
@@ -106,9 +114,9 @@ The tool returns:
   "executionId": "9f27ee57-6494-4931-8a17-d8c9225a7876",
   "version": 1,
   "extracted": {
-    "fields": ["student_id", "name", "results"],
+    "fields": ["id", "name", "results"],
     "rows": [
-      { "student_id": "STU-002", "name": "Diya Patel", "results": "Math:76, English:84" }
+      { "id": "STU-002", "name": "Diya Patel", "results": "Math:76, English:84" }
     ]
   }
 }
@@ -118,13 +126,7 @@ Any client that supports Streamable HTTP with custom headers can connect the sam
 
 ## Use the REST API
 
-Create the first owner key for a tenant from the command line:
-
-```sh
-pnpm keys:create-owner --tenant demo
-```
-
-Send a key in the `x-mcp-key` header with every request. For example, run an approved workflow:
+Everything in the dashboard is also available over HTTP. Send a key in the `x-mcp-key` header with every request. For example, run an approved workflow:
 
 ```sh
 curl -X POST http://localhost:3000/executions \
@@ -135,16 +137,21 @@ curl -X POST http://localhost:3000/executions \
 
 | Endpoint | Purpose | Minimum role |
 |---|---|---|
-| `POST /connections` | Connect a website | operator |
+| `GET /connections`, `POST /connections` | List websites, or connect one | viewer / operator |
+| `POST /inspections`, `GET /inspections/:id` | Inspect a page in the background, then read what was found | operator / viewer |
 | `GET /workflows`, `GET /workflows/:id` | List workflows, or see one with all its versions | viewer |
 | `POST /workflows` | Create an empty workflow | operator |
+| `GET /workflows/:id/versions/:version` | One version with its full definition | viewer |
 | `POST /workflows/:id/propose` | Submit a version for review, as `{ "definition": { ... } }` | operator |
 | `POST /workflows/:id/approve`, `/reject` | Decide on the proposed version | owner |
 | `POST /workflows/:id/disable`, `/enable` | Kill switch for one workflow | owner |
 | `POST /connections/:id/disable`, `/enable` | Kill switch for a whole website | owner |
 | `POST /executions` | Run an approved workflow (optional `idempotencyKey`) | operator |
-| `GET /executions/:id` | Status and duration of a run | viewer |
+| `GET /executions` | Run history, newest first (`limit`, `before`, `status`, `workflowId`) | viewer |
+| `GET /executions/:id` | One run with its status, duration, result or error | viewer |
+| `GET /audit-events` | Audit log, newest first (`limit`, `before`, `action`) | viewer |
 | `GET /mcp-keys`, `POST /mcp-keys`, `POST /mcp-keys/:id/revoke` | Manage API keys | owner |
+| `GET /me`, `POST /mcp-check` | Who a key belongs to, and which MCP tools it can see | viewer |
 | `GET /metrics` | Run counts, durations and rate-limit counters | viewer |
 | `GET /health`, `GET /ready` | Service checks | none |
 
@@ -152,7 +159,7 @@ Errors use one shape, `{ "ok": false, "error": "..." }`, with status 400, 401, 4
 
 ## Workflow definitions
 
-A workflow is data, not code. This is the example that ships with the wizard:
+A workflow is data, not code. This is what the dashboard drafts for the demo site; you can edit it as a form or as JSON:
 
 ```json
 {
@@ -170,12 +177,12 @@ A workflow is data, not code. This is the example that ships with the wizard:
     { "assert": { "locator": { "role": "heading", "name": "Student Results" } } },
     {
       "extract": {
-        "fields": ["student_id", "name", "results"],
-        "columns": { "student_id": "ID", "name": "Name", "results": "Results" }
+        "fields": ["id", "name", "results"],
+        "columns": { "id": "ID", "name": "Name", "results": "Results" }
       }
     }
   ],
-  "output": { "type": "object", "fields": ["student_id", "name", "results"] }
+  "output": { "type": "object", "fields": ["id", "name", "results"] }
 }
 ```
 
@@ -188,14 +195,14 @@ A workflow is data, not code. This is the example that ships with the wizard:
 | `assert` | Fails the run if an expected element is missing |
 | `extract` | Reads a results table; `columns` maps each field to a column header |
 
-To see which fields and buttons a local page offers, run `pnpm inspect --url http://localhost:4100/`.
+Inspecting a page in the dashboard shows which fields, buttons and tables it offers. From a terminal, use `pnpm inspect --url http://localhost:4100/`.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
     Agent[MCP client] -->|x-mcp-key| MCP[apps/mcp-server :3001]
-    Person[Browser or curl] -->|x-mcp-key| API[apps/api and admin UI :3000]
+    Person[Dashboard or curl] -->|x-mcp-key| API[apps/api :3000]
     MCP --> Exec[packages/execution]
     API --> Exec
     Exec --> Engine[packages/workflow-engine]
@@ -207,11 +214,12 @@ flowchart TB
 
 The API and the MCP server share **one execution path**, so roles, approval, kill switches, limits and auditing behave the same on both.
 
-**Built with** TypeScript, Fastify, the MCP SDK, Playwright, Zod, SQLite (`node:sqlite`), Vitest and pnpm workspaces.
+**Built with** TypeScript, Fastify, the MCP SDK, Playwright, Zod, SQLite (`node:sqlite`), React, Vite, Tailwind CSS, Vitest and pnpm workspaces.
 
 ```
 apps/
-  api/                 REST API and the /admin setup UI
+  api/                 REST API, also serves the built dashboard at /app
+  web/                 dashboard (React + Vite)
   mcp-server/          MCP endpoint (POST /mcp)
 packages/
   execution/           the single execution path used by both apps
@@ -219,7 +227,7 @@ packages/
   tool-registry/       approved workflow versions as MCP tools
   auth/                API keys, roles, owner-key command
   database/            SQLite migrations and tenant-scoped helpers
-  inspection/          page inspection CLI
+  inspection/          page inspection for the dashboard and the CLI
   config/  contracts/  observability/  rate-limit/  secrets/
   test-fixtures/site/  demo school website
 e2e/                   browser end-to-end tests
@@ -234,9 +242,10 @@ phases/                build log: scope, evidence and status of every phase
 - **Stays on the site.** HTTP requests and redirects that leave the connected website's origin are blocked.
 - **Tenant isolation.** Every query is limited to the tenant that owns the API key.
 - **Keys are never stored in plain text.** Only a SHA-256 hash is kept.
-- **Everything is traceable.** Runs, approvals and key changes are written to an audit log, and error messages are redacted.
+- **Everything is traceable.** Runs, approvals, inspections and key changes are written to an audit log. Stored results and error messages are redacted and size-limited.
+- **The dashboard keeps your key in the browser tab only.** Closing the tab signs you out, and a strict content security policy blocks foreign scripts.
 
-In local development only (`NODE_ENV=development`), the `x-tenant-id` header can act as owner for a tenant that has no owner key yet; this is how `/admin` works before you create a key. Never enable it on a shared machine.
+In local development only (`NODE_ENV=development`), the `x-tenant-id` header can act as owner for a tenant that has no owner key yet; `pnpm keys:create-owner` is the recommended way to start. Never enable the header on a shared machine.
 
 ## Configuration
 
@@ -246,22 +255,25 @@ Settings come from `.env` in the repo root. Variables set in your shell take pri
 |---|---|---|
 | `NODE_ENV` | `development` | Use `production` on any shared host |
 | `API_PORT` / `MCP_PORT` / `FIXTURE_PORT` | `3000` / `3001` / `4100` | Service ports |
+| `MCP_PUBLIC_URL` | `http://localhost:<MCP_PORT>/mcp` | MCP address shown on the **Connect an agent** page |
 | `DATABASE_PATH` | `./data/app.db` | SQLite file, relative to the repo root |
 | `ALLOW_HEADER_AUTH` | unset | `false` requires API keys everywhere |
 | `EXEC_RATE_LIMIT_PER_MIN` | `30` | Runs per minute, per tenant |
 | `EXEC_MAX_CONCURRENT` | `2` | Simultaneous runs, per tenant |
 | `EXEC_TIMEOUT_MS` | `30000` | Time limit for one run |
-| `EXEC_RETENTION_DAYS` | `90` | Age at which `pnpm retention` deletes old runs |
+| `EXEC_RETENTION_DAYS` | `90` | Age in days at which `pnpm retention` deletes old runs and inspections |
 
 ## Development
 
 | Command | What it does |
 |---|---|
-| `pnpm dev:all` | Demo site, API and MCP server together |
+| `pnpm dev:all` | Build the dashboard, then run the demo site, API and MCP server together |
+| `pnpm web:dev` | Dashboard with live reload on http://localhost:5173/app/ (needs the API running) |
+| `pnpm build` | Build the dashboard into `apps/web/dist` |
 | `pnpm dev` / `pnpm mcp:dev` / `pnpm fixture:dev` | One service at a time |
 | `pnpm lint` / `pnpm typecheck` | Static checks |
-| `pnpm test` | Unit and integration tests, including real Chromium runs |
-| `pnpm test:e2e` | The `/admin` flow at desktop and mobile sizes, with accessibility and console-error checks |
+| `pnpm test` | Unit, component and integration tests, including real Chromium runs |
+| `pnpm test:e2e` | Dashboard flows at desktop and mobile sizes, with accessibility and console-error checks |
 | `pnpm db:migrate` | Apply database migrations |
 
 CI runs all of these checks on every pull request. To contribute, branch from `main`, add tests for your change and open a pull request.
@@ -272,8 +284,8 @@ CI runs all of these checks on every pull request. To contribute, branch from `m
 |---|---|
 | Demo site, inspection, workflow schema, approval and execution engine | Built |
 | MCP server, API keys, roles, tenant isolation and audit log | Built |
-| Guided `/admin` UI, limits, metrics, stabilization and E2E tests | Built |
-| Web dashboard: run history, audit viewer, key management | Planned |
+| Limits, metrics, stabilization and E2E tests | Built |
+| Web dashboard: guided setup, run history, audit log, key management, agent connection | Built |
 | First real public website, with encrypted credentials for each site | Planned |
 | AI-assisted workflow drafting, always with human approval | Planned |
 | Docker packaging, hosted demo and `v1.0.0` | Planned |
@@ -284,8 +296,8 @@ Detailed scope and evidence for each phase are in [phases/00-overview.md](phases
 
 - Only `http://localhost` websites can be connected for now.
 - Workflows that need a login use the demo site's credentials; per-site credentials are planned.
-- Workflows are written as JSON, by hand or starting from the wizard's example.
-- Run history keeps status and duration, not the extracted data.
+- Drafted steps are rule-based: they work well for a search form with a results table, and need editing for other pages.
+- Stored results are limited to 64 KB per run. The agent still receives the full result.
 - The API and the MCP server count rate limits separately.
 - The MCP endpoint is tested with the official MCP SDK client and Claude Code. Claude Desktop has not been verified.
 

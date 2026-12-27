@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   checks:
-    name: lint · typecheck · test · e2e · build
+    name: lint · typecheck · test · build · e2e
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -50,12 +50,11 @@ jobs:
       - name: Unit + integration tests (includes real Chromium runs)
         run: pnpm test
 
-      - name: E2E (Playwright, /admin at 1440px and 390px, axe, console)
-        run: pnpm test:e2e
+      - name: Build the dashboard
+        run: pnpm build
 
-      # Runs once a root `build` script exists (Phase 8 web build).
-      - name: Build
-        run: pnpm run --if-present build
+      - name: E2E (Playwright, /app at 1440px and 390px, axe, console)
+        run: pnpm exec playwright test
 
       - name: Upload UI screenshots
         if: always()

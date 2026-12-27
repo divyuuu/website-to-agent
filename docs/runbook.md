@@ -5,7 +5,8 @@ Author: divyuuu
 ## Services
 
 - Everything locally: `pnpm dev:all` (fixture, API, MCP on one database; Ctrl+C stops all three).
-- Admin API: `pnpm dev` (port `API_PORT`, default 3000). Health: `GET /health`, `GET /ready`. UI: `/admin`.
+- API and dashboard: `pnpm build` once, then `pnpm dev` (port `API_PORT`, default 3000). Health: `GET /health`, `GET /ready`.
+  Dashboard: `/app`. If it answers 503 "not built yet", run `pnpm build` and restart the API.
 - MCP server: `pnpm mcp:dev` (port `MCP_PORT`, default 3001). Health: `GET /health`. Tools: `POST /mcp` with `x-mcp-key`.
 - Fixture site (local testing only): `pnpm fixture:dev` (port `FIXTURE_PORT`, default 4100, login demo/demo123).
 - Database: one SQLite file at `DATABASE_PATH` (default `./data/app.db`). A relative path is resolved against the
@@ -50,12 +51,16 @@ A disabled workflow or connection disappears from MCP `tools/list` and every cal
 - The tool serves the highest approved version. Proposing v(n+1) keeps v(n) live until v(n+1) is approved.
 - Only one version can wait for review at a time. `GET /workflows/:id` lists every version with its status,
   approver (`approved_by`) and time.
+- Migration `005_dashboard.sql` added stored results, stored errors and the `inspections` table. Runs from before it show no result.
 - Migration `004_version_lifecycle.sql` backfilled existing rows from the old workflow status and the audit log.
 
 ## Retention
 
 - Logs/traces: 7 days. Downloads: 24 hours or less. No traces or downloads are committed.
 - Executions: `EXEC_RETENTION_DAYS` (default 90). Run `pnpm retention` to delete old `execution_runs`.
+- Page inspections: same age limit, deleted by the same command.
+- Stored run results: redacted, at most 64 KB each, deleted together with their run. They can contain data shown on the
+  connected website, so lower `EXEC_RETENTION_DAYS` if that data is sensitive.
 - Audit events: retained indefinitely (append-only, no update/delete paths).
 
 ```sh
@@ -71,7 +76,7 @@ pnpm retention
 
 ## Incident response
 
-1. Leaked key: revoke it, check `audit_events` for `execution.run` rows with `actor = key:<id>`, rotate.
+1. Leaked key: revoke it (dashboard, **API keys**), check the audit log (dashboard or `GET /audit-events?action=execution.run`) for that key, rotate.
 2. Cross-tenant suspicion: run `pnpm test` (negative isolation tests), inspect `audit_events` for key/workflow changes.
 3. Unintended action: disable the workflow/connection first, then investigate the execution row + duration before re-enabling with a new approved version.
 
