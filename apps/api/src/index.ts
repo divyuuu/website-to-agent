@@ -1,5 +1,5 @@
 import Fastify from "fastify";
-import { loadConfig, loadDotEnv } from "@website-to-agent/config";
+import { loadConfig, loadDotEnv, mcpPublicUrlFromEnv } from "@website-to-agent/config";
 import {
   openDatabase,
   runMigrations,
@@ -11,9 +11,21 @@ import { registerExecutionRoutes } from "./executions.js";
 import { registerKeyRoutes } from "./keys.js";
 import { registerMetricsRoutes } from "./metrics.js";
 import { registerAdminRoutes } from "./admin.js";
+import { registerAuditRoutes } from "./audit.js";
+import { registerInspectionRoutes, type InspectionOptions } from "./inspections.js";
+import { registerMeRoutes } from "./me.js";
+import { DEFAULT_WEB_DIST, registerWebRoutes } from "./web.js";
 import { redactText } from "@website-to-agent/secrets";
 
-export function buildServer(dbPath?: string) {
+export interface ServerOptions {
+  /** Folder with the built dashboard; defaults to apps/web/dist. */
+  webDist?: string;
+  /** MCP server address shown to users; defaults to MCP_PUBLIC_URL or the local MCP port. */
+  mcpUrl?: string;
+  inspections?: InspectionOptions;
+}
+
+export function buildServer(dbPath?: string, options: ServerOptions = {}) {
   const server = Fastify({ logger: false });
 
   server.get("/health", async () => ({
@@ -33,13 +45,18 @@ export function buildServer(dbPath?: string) {
   registerExecutionRoutes(server, db);
   registerKeyRoutes(server, db);
   registerMetricsRoutes(server, db);
+  registerAuditRoutes(server, db);
+  registerMeRoutes(server, db, options.mcpUrl ?? mcpPublicUrlFromEnv());
+  const inspectionsIdle = registerInspectionRoutes(server, db, options.inspections);
   registerAdminRoutes(server);
+  registerWebRoutes(server, options.webDist ?? DEFAULT_WEB_DIST);
   server.setErrorHandler((error, _req, reply) => {
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     const message = error instanceof Error ? error.message : "unknown error";
     reply.code(status).send({ ok: false, error: redactText(message).slice(0, 300) });
   });
   server.addHook("onClose", async () => {
+    await inspectionsIdle();
     db.close();
   });
 

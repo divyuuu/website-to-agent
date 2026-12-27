@@ -5,7 +5,17 @@ import { resolveAuth, canPerform, actorOf, type AuthContext, type KeyRole } from
 import { countEvent, logEvent } from "@website-to-agent/observability";
 
 /** Routes under these prefixes need an authenticated tenant context. */
-const PROTECTED = ["/workflows", "/connections", "/executions", "/mcp-keys", "/metrics"];
+const PROTECTED = [
+  "/workflows",
+  "/connections",
+  "/executions",
+  "/mcp-keys",
+  "/metrics",
+  "/audit-events",
+  "/inspections",
+  "/me",
+  "/mcp-check",
+];
 
 export function registerAuth(app: FastifyInstance, db: DatabaseSync): void {
   app.addHook("preHandler", async (req, reply) => {

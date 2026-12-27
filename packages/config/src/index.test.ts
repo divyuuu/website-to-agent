@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig, loadDotEnv, repoRoot, resolveFromRepoRoot } from "./index.js";
+import { loadConfig, loadDotEnv, mcpPublicUrlFromEnv, repoRoot, resolveFromRepoRoot } from "./index.js";
 
-const KEYS = ["API_PORT", "MCP_PORT", "DATABASE_PATH", "W2A_TEST_FROM_FILE", "W2A_TEST_SHELL"] as const;
+const KEYS = ["API_PORT", "MCP_PORT", "MCP_PUBLIC_URL", "DATABASE_PATH", "W2A_TEST_FROM_FILE", "W2A_TEST_SHELL"] as const;
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 
 afterEach(() => {
@@ -43,6 +43,20 @@ describe("config", () => {
       expect(loadDotEnv(join(dir, "missing.env"))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("MCP address for agents", () => {
+  it("defaults to the local MCP port and accepts only http(s) URLs", () => {
+    delete process.env.MCP_PUBLIC_URL;
+    process.env.MCP_PORT = "3101";
+    expect(mcpPublicUrlFromEnv()).toBe("http://localhost:3101/mcp");
+    process.env.MCP_PUBLIC_URL = "https://mcp.example.com/mcp";
+    expect(mcpPublicUrlFromEnv()).toBe("https://mcp.example.com/mcp");
+    for (const bad of ["not a url", "javascript:alert(1)"]) {
+      process.env.MCP_PUBLIC_URL = bad;
+      expect(() => mcpPublicUrlFromEnv(), bad).toThrow(/MCP_PUBLIC_URL/);
     }
   });
 });

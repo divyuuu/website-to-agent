@@ -31,6 +31,7 @@ const workflowBody = z
   })
   .strict();
 const proposeBody = z.object({ definition: z.unknown() }).strict();
+const versionParams = z.object({ id: z.string().min(1).max(64), version: z.coerce.number().int().min(1) }).strict();
 const decisionBody = z.object({ version: z.number().int().min(1).optional() }).strict().optional();
 
 function audit(db: DatabaseSync, tenantId: string, who: string, action: string, target: string): void {
@@ -84,6 +85,17 @@ export function registerWorkflowRoutes(app: FastifyInstance, db: DatabaseSync): 
       "INSERT INTO website_connections (id, tenant_id, base_url, status) VALUES (?, ?, ?, 'active')"
     ).run(id, tenantId, body.baseUrl);
     return reply.code(201).send({ ok: true, id, baseUrl: body.baseUrl });
+  });
+
+  app.get("/connections", async (req) => {
+    const connections = db
+      .prepare(
+        `SELECT c.id, c.base_url AS baseUrl, c.status, c.created_at AS createdAt,
+           (SELECT COUNT(*) FROM workflows w WHERE w.connection_id = c.id AND w.tenant_id = c.tenant_id) AS workflowCount
+         FROM website_connections c WHERE c.tenant_id = ? ORDER BY c.rowid DESC`
+      )
+      .all(authOf(req).tenantId);
+    return { ok: true, connections };
   });
 
   app.post("/workflows", async (req, reply) => {
@@ -238,6 +250,19 @@ export function registerWorkflowRoutes(app: FastifyInstance, db: DatabaseSync): 
       )
       .all(tenantId);
     return { ok: true, workflows: rows };
+  });
+
+  app.get("/workflows/:id/versions/:version", async (req, reply) => {
+    const params = parse(versionParams, req.params, reply, "params");
+    if (!params) return reply;
+    const row = db
+      .prepare(
+        `SELECT version, status, approved_by AS approvedBy, approved_at AS approvedAt, created_at AS createdAt, definition
+         FROM workflow_versions WHERE workflow_id = ? AND version = ? AND tenant_id = ?`
+      )
+      .get(params.id, params.version, authOf(req).tenantId) as { definition: string } | undefined;
+    if (!row) return reply.code(404).send({ ok: false, error: "version not found" });
+    return { ok: true, version: { ...row, definition: JSON.parse(row.definition) as unknown } };
   });
 
   app.get("/workflows/:id", async (req, reply) => {
