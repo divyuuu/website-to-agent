@@ -2,14 +2,23 @@ import { QueryClient } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { afterEach, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi, type MockInstance } from "vitest";
 import { App } from "../app.js";
 import type { Role } from "../lib/schemas.js";
+
+// React reports real mistakes (duplicate keys, updates after unmount) only through console.error.
+let consoleError: MockInstance<typeof console.error>;
+beforeEach(() => {
+  consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
 
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  const messages = consoleError.mock.calls.map((args) => args.map(String).join(" "));
+  consoleError.mockRestore();
+  expect(messages, "console errors").toEqual([]);
 });
 
 type Reply = object | { status: number; body: object } | "pending" | "offline";

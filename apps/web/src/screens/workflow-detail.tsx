@@ -175,7 +175,7 @@ function Detail({ detail }: { detail: WorkflowDetail }) {
         </span>
       </PageHeader>
       <div className="grid gap-6">
-        {pending && workflow.status !== "disabled" && <ReviewCard key={pending.version} detail={detail} version={pending} />}
+        {pending && workflow.status !== "disabled" && <ReviewCard key={`review-${pending.version}`} detail={detail} version={pending} />}
         {live && (
           <Card>
             <CardTitle hint={live.approvedAt ? `Approved ${formatDate(live.approvedAt)}` : undefined}>Live: version {live.version}</CardTitle>
@@ -207,7 +207,7 @@ function Detail({ detail }: { detail: WorkflowDetail }) {
             </ul>
           </Card>
         )}
-        {versions.length > 1 && <VersionDiff key={versions.length} versions={versions} />}
+        {versions.length > 1 && <VersionDiff key={`diff-${versions.length}`} versions={versions} />}
         {can("owner") && <KillSwitch detail={detail} />}
       </div>
     </>
