@@ -4,27 +4,18 @@ import { z } from "zod";
 import { resolveAuth, canPerform, actorOf, type AuthContext, type KeyRole } from "@website-to-agent/auth";
 import { countEvent, logEvent } from "@website-to-agent/observability";
 
-/** Routes under these prefixes need an authenticated tenant context. */
-const PROTECTED = [
-  "/workflows",
-  "/connections",
-  "/executions",
-  "/mcp-keys",
-  "/metrics",
-  "/audit-events",
-  "/inspections",
-  "/me",
-  "/mcp-check",
-];
+/** The only routes that work without a key. Every other route needs an authenticated tenant context. */
+const PUBLIC_ROUTES = new Set(["/", "/admin", "/app", "/app/*", "/health", "/ready"]);
 
 export function registerAuth(app: FastifyInstance, db: DatabaseSync): void {
   app.addHook("preHandler", async (req, reply) => {
-    const path = req.url.split("?")[0];
-    if (!PROTECTED.some((p) => path === p || path.startsWith(`${p}/`))) return;
+    // The matched route, not the raw URL: "/%6de" reaches "/me" too. Undefined means 404.
+    const route = req.routeOptions.url;
+    if (!route || PUBLIC_ROUTES.has(route)) return;
     const auth = resolveAuth(db, req.headers as Record<string, unknown>);
     if (!auth) {
       countEvent("auth.failure", "global");
-      logEvent("auth.failure", { url: path });
+      logEvent("auth.failure", { route });
       return reply.code(401).send({ ok: false, error: "unauthorized" });
     }
     (req as unknown as { auth: AuthContext }).auth = auth;

@@ -14,7 +14,8 @@ import { registerAuditRoutes } from "./audit.js";
 import { registerInspectionRoutes, type InspectionOptions } from "./inspections.js";
 import { registerMeRoutes } from "./me.js";
 import { DEFAULT_WEB_DIST, registerWebRoutes } from "./web.js";
-import { redactText } from "@website-to-agent/secrets";
+import { logEvent } from "@website-to-agent/observability";
+import { redactError } from "@website-to-agent/secrets";
 
 export interface ServerOptions {
   /** Folder with the built dashboard; defaults to apps/web/dist. */
@@ -48,11 +49,15 @@ export function buildServer(dbPath?: string, options: ServerOptions = {}) {
   registerMeRoutes(server, db, options.mcpUrl ?? mcpPublicUrlFromEnv());
   const inspectionsIdle = registerInspectionRoutes(server, db, options.inspections);
   registerWebRoutes(server, options.webDist ?? DEFAULT_WEB_DIST);
-  server.setErrorHandler((error, _req, reply) => {
+  server.setErrorHandler((error, req, reply) => {
     const status = (error as { statusCode?: number }).statusCode ?? 500;
-    const message = error instanceof Error ? error.message : "unknown error";
-    reply.code(status).send({ ok: false, error: redactText(message).slice(0, 300) });
+    if (status >= 500) {
+      logEvent("api.error", { route: req.routeOptions.url, error: redactError(error) });
+      return reply.code(status).send({ ok: false, error: "internal error" });
+    }
+    return reply.code(status).send({ ok: false, error: redactError(error).slice(0, 300) });
   });
+  server.setNotFoundHandler((_req, reply) => reply.code(404).send({ ok: false, error: "not found" }));
   server.addHook("onClose", async () => {
     await inspectionsIdle();
     db.close();

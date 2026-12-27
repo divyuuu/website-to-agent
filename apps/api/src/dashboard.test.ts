@@ -97,6 +97,22 @@ describe("dashboard read endpoints", () => {
     expect((await post("/mcp-check", {}, {})).statusCode).toBe(401);
   });
 
+  it("needs a key for encoded paths too, and hides nothing behind a 500", async () => {
+    for (const url of ["/%6de", "/%65xecutions", "/m%65trics"]) expect((await get(url, {})).statusCode, url).toBe(401);
+    expect((await post("/%6dcp-keys", { name: "x", role: "owner" }, {})).statusCode).toBe(401);
+    expect((await get("/%6de", viewer)).json()).toMatchObject({ role: "viewer" });
+  });
+
+  it("answers unknown routes and internal errors without details", async () => {
+    server.get("/boom", async () => {
+      throw new Error("SQLITE detail at C:/secret/path");
+    });
+    const missing = await get("/nope", {});
+    expect([missing.statusCode, missing.json()]).toEqual([404, { ok: false, error: "not found" }]);
+    const boom = await get("/boom");
+    expect([boom.statusCode, boom.json()]).toEqual([500, { ok: false, error: "internal error" }]);
+  });
+
   it("GET /me describes the key without revealing it", async () => {
     const res = await get("/me", viewer);
     expect(res.json()).toMatchObject({ ok: true, tenantId: "t1", role: "viewer", keyName: "viewer-test-key" });
