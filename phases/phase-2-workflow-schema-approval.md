@@ -2,7 +2,7 @@
 
 Status: DONE
 Branch: feat/phase-2-workflow
-PR: TBD (link after merge)
+PR: #4 https://github.com/divyuuu/website-to-agent/pull/4
 Author: divyuuu
 Completed: 2026-10-30
 

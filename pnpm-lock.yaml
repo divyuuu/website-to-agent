@@ -8,12 +8,24 @@ importers:
 
   .:
     devDependencies:
+      '@axe-core/playwright':
+        specifier: ^4.14.1
+        version: 4.14.1(playwright-core@1.64.1)
       '@eslint/js':
         specifier: ^9.18.0
         version: 9.39.5
+      '@playwright/test':
+        specifier: 1.64.1
+        version: 1.64.1
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.5
+      '@website-to-agent/api':
+        specifier: workspace:*
+        version: link:apps/api
+      '@website-to-agent/fixture-site':
+        specifier: workspace:*
+        version: link:packages/test-fixtures/site
       eslint:
         specifier: ^9.18.0
         version: 9.39.5
@@ -47,6 +59,9 @@ importers:
       '@website-to-agent/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@website-to-agent/execution':
+        specifier: workspace:*
+        version: link:../../packages/execution
       '@website-to-agent/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -84,6 +99,9 @@ importers:
       '@website-to-agent/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@website-to-agent/execution':
+        specifier: workspace:*
+        version: link:../../packages/execution
       '@website-to-agent/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -93,9 +111,6 @@ importers:
       '@website-to-agent/tool-registry':
         specifier: workspace:*
         version: link:../../packages/tool-registry
-      '@website-to-agent/workflow-engine':
-        specifier: workspace:*
-        version: link:../../packages/workflow-engine
       fastify:
         specifier: ^5.2.0
         version: 5.12.7
@@ -103,12 +118,18 @@ importers:
         specifier: ^3.23.8
         version: 3.25.76
     devDependencies:
+      '@website-to-agent/api':
+        specifier: workspace:*
+        version: link:../api
       '@website-to-agent/fixture-site':
         specifier: workspace:*
         version: link:../../packages/test-fixtures/site
 
   packages/auth:
-    devDependencies:
+    dependencies:
+      '@website-to-agent/config':
+        specifier: workspace:*
+        version: link:../config
       '@website-to-agent/database':
         specifier: workspace:*
         version: link:../database
@@ -121,7 +142,39 @@ importers:
         specifier: ^3.23.8
         version: 3.25.76
 
-  packages/database: {}
+  packages/database:
+    dependencies:
+      '@website-to-agent/config':
+        specifier: workspace:*
+        version: link:../config
+
+  packages/execution:
+    dependencies:
+      '@website-to-agent/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@website-to-agent/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@website-to-agent/rate-limit':
+        specifier: workspace:*
+        version: link:../rate-limit
+      '@website-to-agent/secrets':
+        specifier: workspace:*
+        version: link:../secrets
+      '@website-to-agent/tool-registry':
+        specifier: workspace:*
+        version: link:../tool-registry
+      '@website-to-agent/workflow-engine':
+        specifier: workspace:*
+        version: link:../workflow-engine
+      zod:
+        specifier: ^3.23.8
+        version: 3.25.76
+    devDependencies:
+      '@website-to-agent/database':
+        specifier: workspace:*
+        version: link:../database
 
   packages/inspection:
     dependencies:
@@ -173,6 +226,12 @@ importers:
         version: link:../test-fixtures/site
 
 packages:
+
+  '@axe-core/playwright@4.14.1':
+    resolution: {integrity: sha512-cSN1ijrWLnlOof22sPN4RtWGSoPpt7GzOVyOKomyhnPsy1fPNoRdBiJAUziuCRs8KoK50kKufiMUFt7itAuwOg==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      playwright-core: '>= 1.0.0'
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -436,6 +495,11 @@ packages:
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
+
+  '@playwright/test@1.64.1':
+    resolution: {integrity: sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@rollup/rollup-android-arm-eabi@4.66.0':
     resolution: {integrity: sha512-7y4XeoUHPecjfUDRmap8U0q6bjfLAPn7uOGT8BKyqy8uNDOjsGS8rlBhOx6sZLVwwjN6hapvGl2mW9/IS6UNww==}
@@ -716,6 +780,10 @@ packages:
 
   avvio@9.3.1:
     resolution: {integrity: sha512-QyTKW61/qlba+cUQBm/sT9X8lri4UdomqSDwCnrnj1IvLVDRRiXRkz4CgBRWB+/cmfC7SK5WQc8T1vSdGvaUcQ==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   balanced-match@1.0.2:
     resolution: {integrity: sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==}
@@ -1644,6 +1712,11 @@ packages:
 
 snapshots:
 
+  '@axe-core/playwright@4.14.1(playwright-core@1.64.1)':
+    dependencies:
+      axe-core: 4.14.1
+      playwright-core: 1.64.1
+
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
 
@@ -1841,6 +1914,10 @@ snapshots:
     optional: true
 
   '@pinojs/redact@0.4.0': {}
+
+  '@playwright/test@1.64.1':
+    dependencies:
+      playwright: 1.64.1
 
   '@rollup/rollup-android-arm-eabi@4.66.0':
     optional: true
@@ -2112,6 +2189,8 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.1
       fastq: 1.20.3
+
+  axe-core@4.14.1: {}
 
   balanced-match@1.0.2: {}
 

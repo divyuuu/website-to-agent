@@ -1,4 +1,7 @@
+import { loadDotEnv } from "@website-to-agent/config";
 import { openDatabase, runMigrations, databasePathFromEnv } from "../src/index.js";
+
+loadDotEnv();
 
 const days = Math.max(1, Number(process.env.EXEC_RETENTION_DAYS ?? "90"));
 const path = databasePathFromEnv();

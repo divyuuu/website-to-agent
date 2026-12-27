@@ -6,7 +6,8 @@
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
-  "devDependencies": {
+  "dependencies": {
+    "@website-to-agent/config": "workspace:*",
     "@website-to-agent/database": "workspace:*"
   }
 }

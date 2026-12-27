@@ -29,8 +29,35 @@ export function newKeyPlaintext(): string {
   return `w2a_${randomBytes(16).toString("hex")}`;
 }
 
+/**
+ * The `x-tenant-id` header bootstrap is a local-development convenience only.
+ * ALLOW_HEADER_AUTH=true|false forces it on or off; otherwise it is on only when
+ * NODE_ENV is exactly "development". Even when on, it cannot act for a tenant
+ * that already has an active owner key (see resolveAuth).
+ */
 export function headerAuthAllowed(): boolean {
-  return process.env.ALLOW_HEADER_AUTH !== "false";
+  const flag = process.env.ALLOW_HEADER_AUTH?.trim().toLowerCase();
+  if (flag === "true") return true;
+  if (flag === "false") return false;
+  return process.env.NODE_ENV === "development";
+}
+
+const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+export function isValidTenantId(raw: unknown): raw is string {
+  return typeof raw === "string" && TENANT_ID.test(raw);
+}
+
+/** Stable audit actor for an authenticated request. */
+export function actorOf(auth: Pick<AuthContext, "keyId" | "tenantId">): string {
+  return auth.keyId ? `key:${auth.keyId}` : `header:${auth.tenantId}`;
+}
+
+export function tenantHasOwnerKey(db: DatabaseSync, tenantId: string): boolean {
+  const row = db
+    .prepare("SELECT 1 AS hit FROM mcp_keys WHERE tenant_id = ? AND role = 'owner' AND revoked = 0 LIMIT 1")
+    .get(tenantId) as { hit: number } | undefined;
+  return !!row;
 }
 
 function ensureTenant(db: DatabaseSync, tenantId: string): void {
@@ -41,7 +68,8 @@ export function createMcpKey(
   db: DatabaseSync,
   tenantId: string,
   name: string,
-  role: KeyRole
+  role: KeyRole,
+  actor = "system"
 ): { id: string; plaintext: string } {
   ensureTenant(db, tenantId);
   const id = randomUUID();
@@ -51,19 +79,19 @@ export function createMcpKey(
   ).run(id, tenantId, hashKey(plaintext), name, role);
   db.prepare(
     "INSERT INTO audit_events (id, tenant_id, actor, action, target) VALUES (?, ?, ?, ?, ?)"
-  ).run(randomUUID(), tenantId, tenantId, "key.create", id);
+  ).run(randomUUID(), tenantId, actor, "key.create", id);
   return { id, plaintext };
 }
 
-export function revokeMcpKey(db: DatabaseSync, tenantId: string, keyId: string): boolean {
+export function revokeMcpKey(db: DatabaseSync, tenantId: string, keyId: string, actor = "system"): boolean {
   const row = db
     .prepare("SELECT id FROM mcp_keys WHERE id = ? AND tenant_id = ? AND revoked = 0")
     .get(keyId, tenantId) as { id: string } | undefined;
   if (!row) return false;
-  db.prepare("UPDATE mcp_keys SET revoked = 1 WHERE id = ?").run(keyId);
+  db.prepare("UPDATE mcp_keys SET revoked = 1 WHERE id = ? AND tenant_id = ?").run(keyId, tenantId);
   db.prepare(
     "INSERT INTO audit_events (id, tenant_id, actor, action, target) VALUES (?, ?, ?, ?, ?)"
-  ).run(randomUUID(), tenantId, tenantId, "key.revoke", keyId);
+  ).run(randomUUID(), tenantId, actor, "key.revoke", keyId);
   return true;
 }
 
@@ -93,10 +121,11 @@ export function resolveAuth(
     return { tenantId: hit.tenantId, role: hit.role, keyId: hit.keyId, viaHeader: false };
   }
   const rawTenant = headers["x-tenant-id"];
-  if (typeof rawTenant === "string" && rawTenant.trim() && headerAuthAllowed()) {
-    const tenantId = rawTenant.trim().slice(0, 64);
-    ensureTenant(db, tenantId);
-    return { tenantId, role: "owner", keyId: null, viaHeader: true };
-  }
-  return null;
+  if (typeof rawTenant !== "string" || !headerAuthAllowed()) return null;
+  const tenantId = rawTenant.trim();
+  if (!isValidTenantId(tenantId)) return null;
+  // Bootstrap only: once a tenant has an owner key, it must be used.
+  if (tenantHasOwnerKey(db, tenantId)) return null;
+  ensureTenant(db, tenantId);
+  return { tenantId, role: "owner", keyId: null, viaHeader: true };
 }

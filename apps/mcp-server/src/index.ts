@@ -1,4 +1,4 @@
-import { loadConfig } from "@website-to-agent/config";
+import { loadConfig, loadDotEnv } from "@website-to-agent/config";
 import { buildMcpServer } from "./server.js";
 
 const isMain =
@@ -7,9 +7,10 @@ const isMain =
     process.argv[1].endsWith("apps\\mcp-server\\src\\index.ts"));
 
 if (isMain) {
+  loadDotEnv();
   const config = loadConfig();
   const app = buildMcpServer(config.databasePath);
   app.listen({ port: config.mcpPort, host: "0.0.0.0" }).then(() => {
-    console.log(`MCP listening on ${config.mcpPort}`);
+    console.log(`MCP listening on ${config.mcpPort} (database ${config.databasePath})`);
   });
 }

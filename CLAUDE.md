@@ -12,6 +12,7 @@ Website-to-Agent turns an existing website into a few reliable, permission-aware
 MCP client ──x-mcp-key──> apps/mcp-server (Fastify + MCP SDK, POST /mcp, :3001)
 Browser/curl ─x-mcp-key─> apps/api        (Fastify REST + /admin UI, :3000)
                                │ both use
+   packages/execution (the one execution path: roles, kill switch, approval, limits, audit, redaction)
    packages/auth (keys, roles)   packages/rate-limit   packages/observability
    packages/tool-registry (approved workflow → MCP tool)
    packages/workflow-engine (Zod schema, approval state machine, Playwright runner)
@@ -30,17 +31,19 @@ Apps depend on packages, never the reverse. Import packages through their entryp
 | Install | `pnpm install --frozen-lockfile` |
 | Browsers (once) | `pnpm --filter @website-to-agent/workflow-engine exec playwright install chromium` |
 | Migrate | `pnpm db:migrate` |
+| Whole local stack | `pnpm dev:all` (fixture + API + MCP, one shared DB) |
+| First owner key | `pnpm keys:create-owner --tenant <id>` |
 | Fixture site | `pnpm fixture:dev` (port `FIXTURE_PORT`, default 4100) |
 | API + `/admin` | `pnpm dev` (port `API_PORT`, default 3000) |
 | MCP server | `pnpm mcp:dev` (port `MCP_PORT`, default 3001) |
 | Lint / types | `pnpm lint` · `pnpm typecheck` |
 | Unit + integration | `pnpm test` (Vitest; includes real Chromium runs) |
 | One test file | `pnpm vitest run path/to/file.test.ts` |
-| E2E | `pnpm test:e2e`: **not yet present**, added in Phase 7 (P7-11) |
+| E2E | `pnpm test:e2e` (Playwright: /admin at 1440 and 390 px, axe, console; screenshots in `test-results/ui/`) |
 | Build | none yet (apps run via `tsx`); the web build arrives in Phase 8 |
 | Inspect a page | `pnpm inspect --url http://localhost:4100/` |
 
-**Known trap (AUDIT B3, fix in Phase 7):** a relative `DATABASE_PATH` resolves per package cwd, so API and MCP use different DB files. Until fixed, export one absolute `DATABASE_PATH` before `pnpm dev` / `pnpm mcp:dev`. `.env` isn't auto-loaded yet.
+`.env` at the repo root is loaded by every entrypoint (shell wins). A relative `DATABASE_PATH` resolves against the repo root, so all processes share one file. Header auth (`x-tenant-id`) only works with `NODE_ENV=development` and only until the tenant has an owner key; tests use real keys (`apps/api/src/test-support.ts`).
 
 Ports 3000/4100 may already be used by the owner's own running servers. Check before starting, and use spare ports (e.g. 3100/3101/4200) for your own runs. Never write test data into the owner's running DB.
 
@@ -49,11 +52,13 @@ Ports 3000/4100 may already be used by the owner's own running servers. Check be
 - TypeScript strict, NodeNext ESM: relative imports end in `.js`. No `any`, no unchecked casts of request data.
 - **Zod at every boundary**: HTTP body, params and query, MCP args, workflow definitions, env, LLM output, extracted page data.
 - **Tenant-scoped queries only**: every SQL statement on tenant data has `WHERE tenant_id = ?`, with `tenantId` taken from the authenticated context (`resolveAuth`), never from the body or args. Parameterized SQL only. Allowlist any dynamic identifiers.
-- Roles `owner > operator > viewer` via `canPerform`. Approve, disable and key management are owner-only. Execution needs operator.
+- Roles `owner > operator > viewer` via `canPerform`. Approve, disable/enable and key management are owner-only. Execution needs operator.
+- Every execution goes through `createExecutionService` (`packages/execution`); never add a second execution path.
 - Errors: responses are `{ ok: false, error }` with correct status codes (400/401/403/404/409/429). Pass messages through `redactText` or `redactError`. No silent catches. Don't leak stack traces or internals.
 - Logs: structured JSON via `logEvent` (`@website-to-agent/observability`). Never log secrets, keys, cookies, passwords or PII.
 - Secrets live only in env or `.env` (git-ignored). Keep `.env.example` updated with placeholders. API keys are stored as SHA-256 hashes; the plaintext is shown once.
-- Workflows are read-only and declarative: `draft → proposed → approved | rejected`. Approved versions are immutable; changes ship as a new version. Disabled resources fail closed and disappear from MCP.
+- Workflows are read-only and declarative. Each version is `proposed → approved | rejected` and immutable; the highest approved version is live, at most one is pending. Disabled resources fail closed and disappear from MCP.
+- Code passed to `page.evaluate` must be a source string (tsx injects `__name` helpers that break in the page).
 - Migrations: new numbered file `packages/database/migrations/NNN_name.sql`, forward-only, never edit an applied one.
 - Files: kebab-case modules, colocated `*.test.ts`, Fastify routes registered via `registerXRoutes(app, db)`, temp DBs in tests via `mkdtempSync`, servers on port 0.
 - No new dependencies, public API or DB contract changes, or tooling changes without the owner's explicit approval.

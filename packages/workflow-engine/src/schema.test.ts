@@ -64,4 +64,19 @@ describe("workflow schema", () => {
     const bad = { ...valid, risk: "high_impact" };
     expect(workflowDefinitionSchema.safeParse(bad).success).toBe(false);
   });
+
+  it("accepts extract.columns that map exactly the extracted fields (B8)", () => {
+    const withColumns = {
+      ...valid,
+      steps: [{ navigate: "/students" }, { extract: { fields: ["student_id", "name"], columns: { student_id: "ID", name: "Name" } } }],
+    };
+    expect(workflowDefinitionSchema.safeParse(withColumns).success).toBe(true);
+  });
+
+  it("rejects extract.columns that miss a field or name an unknown one", () => {
+    for (const columns of [{ student_id: "ID" }, { student_id: "ID", name: "Name", grade: "Grade" }, { student_id: "", name: "Name" }]) {
+      const bad = { ...valid, steps: [{ extract: { fields: ["student_id", "name"], columns } }] };
+      expect(workflowDefinitionSchema.safeParse(bad).success).toBe(false);
+    }
+  });
 });

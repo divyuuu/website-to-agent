@@ -2,7 +2,7 @@
 
 Status: DONE
 Branch: feat/phase-3-execution
-PR: TBD (link after merge)
+PR: #5 https://github.com/divyuuu/website-to-agent/pull/5
 Author: divyuuu
 Completed: 2026-10-30
 

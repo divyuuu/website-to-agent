@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildServer } from "./index.js";
 import { buildFixtureServer } from "@website-to-agent/fixture-site";
+import { keyHeaders } from "./test-support.js";
 
 const definition = {
   name: "search_students",
@@ -35,7 +36,7 @@ describe("executions", () => {
     const dir = mkdtempSync(join(tmpdir(), "w2a-exec-"));
     const server = buildServer(join(dir, "exec.db"));
     try {
-      const h = { "x-tenant-id": "tenant_a" };
+      const h = keyHeaders(join(dir, "exec.db"), "tenant_a");
       const conn = await server.inject({
         method: "POST",
         url: "/connections",
@@ -70,6 +71,7 @@ describe("executions", () => {
         method: "POST",
         url: `/workflows/${workflowId}/approve`,
         headers: h,
+        payload: {},
       });
 
       const first = await server.inject({

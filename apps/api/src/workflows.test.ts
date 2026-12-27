@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildServer } from "./index.js";
+import { keyHeaders } from "./test-support.js";
 
 const definition = {
   name: "search_students",
@@ -25,14 +26,16 @@ const definition = {
   output: { type: "object", fields: ["student_id", "results"] },
 };
 
+let keys: Record<string, { "x-mcp-key": string }> = {};
 function headers(tenant: string) {
-  return { "x-tenant-id": tenant };
+  return keys[tenant];
 }
 
 describe("workflow approval flow", () => {
   it("creates, proposes, approves, and isolates tenants", async () => {
     const dir = mkdtempSync(join(tmpdir(), "w2a-wf-"));
     const server = buildServer(join(dir, "wf.db"));
+    keys = { tenant_a: keyHeaders(join(dir, "wf.db"), "tenant_a"), tenant_b: keyHeaders(join(dir, "wf.db"), "tenant_b") };
     try {
       const conn = await server.inject({
         method: "POST",
@@ -56,6 +59,7 @@ describe("workflow approval flow", () => {
         method: "POST",
         url: `/workflows/${workflowId}/approve`,
         headers: headers("tenant_a"),
+        payload: {},
       });
       expect(direct.statusCode).toBe(409);
 
@@ -79,6 +83,7 @@ describe("workflow approval flow", () => {
         method: "POST",
         url: `/workflows/${workflowId}/approve`,
         headers: headers("tenant_a"),
+        payload: {},
       });
       expect(approved.statusCode).toBe(200);
 

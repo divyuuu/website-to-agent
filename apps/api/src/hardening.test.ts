@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildServer } from "./index.js";
 import { executionLimiter } from "./executions.js";
+import { keyHeaders } from "./test-support.js";
 
 const definition = {
   name: "search_students",
@@ -31,7 +32,7 @@ describe("hardening", () => {
     const dir = mkdtempSync(join(tmpdir(), "w2a-kill-"));
     const server = buildServer(join(dir, "kill.db"));
     try {
-      const h = { "x-tenant-id": "tenant_a" };
+      const h = keyHeaders(join(dir, "kill.db"), "tenant_a");
       const conn = await server.inject({
         method: "POST",
         url: "/connections",
@@ -52,12 +53,13 @@ describe("hardening", () => {
         headers: h,
         payload: { definition },
       });
-      await server.inject({ method: "POST", url: `/workflows/${workflowId}/approve`, headers: h });
+      await server.inject({ method: "POST", url: `/workflows/${workflowId}/approve`, headers: h, payload: {} });
 
       const off = await server.inject({
         method: "POST",
         url: `/workflows/${workflowId}/disable`,
         headers: h,
+        payload: {},
       });
       expect(off.statusCode).toBe(200);
       const runOff = await server.inject({
@@ -87,11 +89,12 @@ describe("hardening", () => {
         headers: h,
         payload: { definition: { ...definition, name: "search_students_two" } },
       });
-      await server.inject({ method: "POST", url: `/workflows/${wf2}/approve`, headers: h });
+      await server.inject({ method: "POST", url: `/workflows/${wf2}/approve`, headers: h, payload: {} });
       await server.inject({
         method: "POST",
         url: `/connections/${conn2.json().id}/disable`,
         headers: h,
+        payload: {},
       });
       const runConnOff = await server.inject({
         method: "POST",
@@ -110,12 +113,12 @@ describe("hardening", () => {
     const dir = mkdtempSync(join(tmpdir(), "w2a-rl-"));
     const server = buildServer(join(dir, "rl.db"));
     try {
-      const h = { "x-tenant-id": "tenant_a" };
+      const h = keyHeaders(join(dir, "rl.db"), "tenant_a");
       const conn = await server.inject({
         method: "POST",
         url: "/connections",
         headers: h,
-        payload: { baseUrl: "http://localhost:4100" },
+        payload: { baseUrl: "http://127.0.0.1:9" },
       });
       const created = await server.inject({
         method: "POST",
@@ -124,6 +127,8 @@ describe("hardening", () => {
         payload: { stableName: "search_students", connectionId: conn.json().id },
       });
       const workflowId = created.json().id as string;
+      await server.inject({ method: "POST", url: `/workflows/${workflowId}/propose`, headers: h, payload: { definition } });
+      await server.inject({ method: "POST", url: `/workflows/${workflowId}/approve`, headers: h, payload: {} });
 
       executionLimiter.reset();
       executionLimiter.configure({ maxPerMin: 1, maxConcurrent: 10 });
@@ -131,14 +136,14 @@ describe("hardening", () => {
         method: "POST",
         url: "/executions",
         headers: h,
-        payload: { workflowId, inputs: {} },
+        payload: { workflowId, inputs: { student_id: "STU-001" } },
       });
-      expect([409, 200]).toContain(first.statusCode);
+      expect(first.statusCode).toBe(200);
       const second = await server.inject({
         method: "POST",
         url: "/executions",
         headers: h,
-        payload: { workflowId, inputs: {} },
+        payload: { workflowId, inputs: { student_id: "STU-001" } },
       });
       expect(second.statusCode).toBe(429);
       expect(second.headers["retry-after"]).toBeDefined();
@@ -152,8 +157,9 @@ describe("hardening", () => {
       expect(body.executions).toBeDefined();
       expect(body.executions.durationMs).toBeDefined();
       expect(typeof body.authFailures).toBe("number");
+      expect(body.executions.byStatus.failed).toBe(1);
     } finally {
       await server.close();
     }
-  });
+  }, 60000);
 });

@@ -92,8 +92,8 @@ export function buildFixtureServer(): FastifyInstance {
 
 const isMain =
   !!process.argv[1] &&
-  (process.argv[1].endsWith("site/src/server.ts") ||
-    process.argv[1].endsWith("server.ts"));
+  (process.argv[1].endsWith("test-fixtures/site/src/server.ts") ||
+    process.argv[1].endsWith("test-fixtures\\site\\src\\server.ts"));
 
 if (isMain) {
   const port = Number(process.env.FIXTURE_PORT ?? "4100");

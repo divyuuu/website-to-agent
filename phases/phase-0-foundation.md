@@ -2,7 +2,7 @@
 
 Status: DONE
 Branch: chore/phase-0-foundation
-PR: TBD (link after merge)
+PR: #2 https://github.com/divyuuu/website-to-agent/pull/2 (phase memory: #1 https://github.com/divyuuu/website-to-agent/pull/1)
 Author: divyuuu
 Completed: 2026-10-29
 
