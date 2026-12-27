@@ -1,9 +1,10 @@
 # Phase 7 — Fix + Stabilize
 
-Status: BLOCKED_NEED_HUMAN (code complete, waiting on the owner: see "Blocked" below)
+Status: DONE
 Branch: fix/phase-7-stabilize
 Started: 2026-12-08
-PR: —
+Completed: 2026-12-28
+PR: #13 https://github.com/divyuuu/website-to-agent/pull/13
 Approved by owner 2026-12-08: start of phase, new dev dependencies `@playwright/test` + `@axe-core/playwright`, header auth off by default (P7-4), per-version approval migration (P7-5).
 Author: divyuuu
 
@@ -61,14 +62,15 @@ Fix every defect in `phases/AUDIT.md` and reach a fully green baseline that late
 - Run the Claude Code / Claude Desktop manual check (P7-8).
 - Approve the merge.
 
-## Blocked (2026-12-08)
+## Owner items closed (2026-12-28)
 
-All code work for P7-1 to P7-7, P7-9 to P7-12 and P7-14 is done and verified (evidence below). Three items need the owner:
+The owner delegated the remaining checks and decisions on 2026-12-28.
 
-1. **P7-8 manual check (acceptance 7).** With the branch checked out: `pnpm install && pnpm db:migrate && pnpm dev:all`, approve `search_students` in `http://localhost:3000/admin`, create an `operator` key (Advanced tools), then
-   `claude mcp add --transport http website-to-agent http://localhost:3001/mcp --header "x-mcp-key: <key>"` and ask Claude Code to look up STU-002 with `search_students`. Report whether it listed and called the tool. Full steps: `docs/connect-your-agent.md`.
-2. **P7-13 decision (AUDIT B10).** The untracked `packages/discovery/` and `final_phases/` in the owner's working copy still break `pnpm install --frozen-lockfile` there. Choose: park them on their own branch (e.g. `wip/discovery`, not merged), or delete them. Nothing was touched yet.
-3. **Merge approval** for the Phase 7 PR once CI is green.
+1. **P7-8 manual check (acceptance 7): passed.** Fresh clone of the branch, `pnpm install`, `pnpm db:migrate`, `pnpm dev:all` on spare ports, operator key. `claude mcp add` + `claude mcp list` → `website-to-agent … ✔ Connected`. Then Claude Code 2.1.217 was asked to look up STU-002: it called `search_students {"student_id":"STU-002"}`, got `succeeded` and answered "Diya Patel — Math: 76, English: 84". The key has one `execution.run` audit row.
+2. **P7-13 (AUDIT B10): parked.** `packages/discovery` is on the `wip/discovery` branch (not merged, not wired in) and removed from the working copy, which typechecks again (`pnpm typecheck` exit 0).
+3. **Merge:** approved by the owner.
+
+Re-run on 2026-12-28 (Node v22.16.0): lint and typecheck exit 0, 96 of 96 Vitest tests, 12 of 12 E2E tests (6 desktop, 6 mobile).
 
 ## Evidence (2026-12-08)
 

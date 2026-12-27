@@ -287,7 +287,7 @@ Detailed scope and evidence for each phase are in [phases/00-overview.md](phases
 - Workflows are written as JSON, by hand or starting from the wizard's example.
 - Run history keeps status and duration, not the extracted data.
 - The API and the MCP server count rate limits separately.
-- The MCP endpoint is tested with the official MCP SDK client. Claude Desktop has not been verified.
+- The MCP endpoint is tested with the official MCP SDK client and Claude Code. Claude Desktop has not been verified.
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 # Phase 5 — Auth + Tenant Isolation + Audit
 
-Status: IN_PROGRESS (reopened by audit 2026-12-08, see bottom of file and AUDIT.md)
+Status: DONE (reopened by the 2026-12-08 audit, closed by Phase 7 on 2026-12-28)
 Branch: feat/phase-5-auth
 PR: #7 https://github.com/divyuuu/website-to-agent/pull/7
 Author: divyuuu
