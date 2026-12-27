@@ -5,7 +5,8 @@ export const locatorSchema = z.object({
   name: z.string().min(1).max(120),
 });
 
-const pathSchema = z
+/** Site-relative path: starts with one slash, no `..`, no absolute URL. */
+export const pathSchema = z
   .string()
   .min(1)
   .max(200)

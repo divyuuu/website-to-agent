@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactText } from "./index.js";
+import { redactDeep, redactText } from "./index.js";
 
 describe("secrets redaction", () => {
   it("redacts keys, sessions, and passwords", () => {
@@ -12,5 +12,13 @@ describe("secrets redaction", () => {
 
   it("leaves normal text alone", () => {
     expect(redactText("hello STU-001")).toBe("hello STU-001");
+  });
+});
+
+describe("redactDeep", () => {
+  it("redacts strings at any depth and leaves everything else alone", () => {
+    const input = { a: ["password=x", 1, null, true], b: { c: "w2a_abc123", d: undefined } };
+    expect(redactDeep(input)).toEqual({ a: ["[redacted]", 1, null, true], b: { c: "[redacted]", d: undefined } });
+    expect(input.b.c).toBe("w2a_abc123");
   });
 });

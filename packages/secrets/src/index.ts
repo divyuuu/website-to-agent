@@ -20,3 +20,13 @@ export function redactError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   return redactText(msg).slice(0, 500);
 }
+
+/** Redacts every string inside a JSON-like value; the structure is kept. */
+export function redactDeep(value: unknown): unknown {
+  if (typeof value === "string") return redactText(value);
+  if (Array.isArray(value)) return value.map(redactDeep);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v)]));
+  }
+  return value;
+}

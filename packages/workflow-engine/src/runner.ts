@@ -1,5 +1,6 @@
 import { chromium, type Page } from "playwright";
 import type { WorkflowDefinition } from "./schema.js";
+import { allowedBase, installOriginGuard, OffOriginBlocked, signInToDemoSite } from "./session.js";
 
 export type ExecutionStatus =
   | "succeeded"
@@ -19,23 +20,6 @@ export interface RunOptions {
   definition: WorkflowDefinition;
   inputs: Record<string, string>;
   timeoutMs?: number;
-}
-
-function allowedBase(raw: string): URL {
-  const u = new URL(raw);
-  if (u.protocol !== "http:") throw new Error("Only http localhost allowed");
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) {
-    throw new Error(`Blocked origin: ${u.hostname}`);
-  }
-  return u;
-}
-
-function originOf(raw: string): string {
-  try {
-    return new URL(raw).origin;
-  } catch {
-    return "invalid-url";
-  }
 }
 
 interface TableData {
@@ -94,12 +78,6 @@ class ColumnNotFound extends Error {
   }
 }
 
-class OffOriginBlocked extends Error {
-  constructor(origin: string) {
-    super(`blocked off-origin navigation to ${origin}`);
-  }
-}
-
 function roleLocator(page: Page, role: string, name: string) {
   const supported = ["textbox", "button", "heading", "link", "combobox"];
   if (!supported.includes(role)) {
@@ -145,43 +123,10 @@ export async function runWorkflow(opts: RunOptions): Promise<ExecutionResult> {
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext();
-    // Origin guard (P7-7): every request, including each redirect hop and link
-    // target, must stay on the connection origin. route.continue() would follow
-    // redirects inside the browser without asking us again, so on-origin requests
-    // are fetched here with redirects off and every Location is checked first.
-    // Off-origin subresources are dropped; an off-origin top-level navigation fails the run.
-    let blockedNavigation: string | null = null;
-    await context.route("**/*", async (route) => {
-      const request = route.request();
-      const isTopNavigation = request.isNavigationRequest() && request.frame().parentFrame() === null;
-      const block = (origin: string) => {
-        if (isTopNavigation) blockedNavigation ??= origin;
-        return route.abort("blockedbyclient");
-      };
-      const origin = originOf(request.url());
-      if (origin !== base.origin) return block(origin);
-      let response;
-      try {
-        response = await route.fetch({ maxRedirects: 0 });
-      } catch {
-        // Connection refused, reset, or the page closed: surface it as a network failure.
-        return route.abort("failed");
-      }
-      const location = response.status() >= 300 && response.status() < 400 ? response.headers()["location"] : undefined;
-      if (location) {
-        const next = originOf(new URL(location, request.url()).toString());
-        if (next !== base.origin) return block(next);
-      }
-      return route.fulfill({ response });
-    });
+    const guard = await installOriginGuard(context, base);
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    const assertOnOrigin = () => {
-      if (blockedNavigation) throw new OffOriginBlocked(blockedNavigation);
-      if (page.url() !== "about:blank" && originOf(page.url()) !== base.origin) {
-        throw new OffOriginBlocked(originOf(page.url()));
-      }
-    };
+    const assertOnOrigin = () => guard.assertOnOrigin(page);
 
     const finish = (r: Omit<ExecutionResult, "durationMs">): ExecutionResult => ({
       ...r,
@@ -192,11 +137,7 @@ export async function runWorkflow(opts: RunOptions): Promise<ExecutionResult> {
 
     try {
       if (opts.definition.preconditions.includes("authenticated_session")) {
-        await page.goto(new URL("/", base).toString(), { waitUntil: "domcontentloaded" });
-        await page.getByLabel("Username").fill("demo");
-        await page.getByLabel("Password").fill("demo123");
-        await page.getByRole("button", { name: "Sign in" }).click();
-        await page.waitForURL("**/students*", { timeout: 8000 });
+        await signInToDemoSite(page, base);
         assertOnOrigin();
       }
 
@@ -248,8 +189,9 @@ export async function runWorkflow(opts: RunOptions): Promise<ExecutionResult> {
       if (err instanceof OffOriginBlocked || err instanceof ColumnNotFound) {
         return finish({ status: "failed", error: err.message });
       }
-      if (blockedNavigation) {
-        return finish({ status: "failed", error: new OffOriginBlocked(blockedNavigation).message });
+      const blocked = guard.blockedNavigation();
+      if (blocked) {
+        return finish({ status: "failed", error: new OffOriginBlocked(blocked).message });
       }
       if (/login|sign in|unauthorized|401/i.test(err instanceof Error ? err.message : "")) {
         return finish({ status: "blocked_for_auth", error: "authentication required" });
