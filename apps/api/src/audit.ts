@@ -16,10 +16,13 @@ export function registerAuditRoutes(app: FastifyInstance, db: DatabaseSync): voi
     const rows = db
       .prepare(
         `SELECT a.rowid AS seq, a.id, a.actor, a.action, a.target, a.created_at AS createdAt,
-                k.name AS actorName, COALESCE(w.stable_name, c.base_url, tk.name) AS targetName
+                k.name AS actorName, COALESCE(w.stable_name, rw.stable_name, c.base_url, tk.name) AS targetName
          FROM audit_events a
          LEFT JOIN mcp_keys k ON a.actor = 'key:' || k.id AND k.tenant_id = a.tenant_id
          LEFT JOIN workflows w ON w.id = a.target AND w.tenant_id = a.tenant_id
+         LEFT JOIN execution_runs r ON r.id = a.target AND r.tenant_id = a.tenant_id
+         LEFT JOIN workflow_versions rv ON rv.id = r.workflow_version_id AND rv.tenant_id = a.tenant_id
+         LEFT JOIN workflows rw ON rw.id = rv.workflow_id AND rw.tenant_id = a.tenant_id
          LEFT JOIN website_connections c ON c.id = a.target AND c.tenant_id = a.tenant_id
          LEFT JOIN mcp_keys tk ON tk.id = a.target AND tk.tenant_id = a.tenant_id
          WHERE a.tenant_id = ? AND (? IS NULL OR a.action = ?) AND (? IS NULL OR a.rowid < ?)

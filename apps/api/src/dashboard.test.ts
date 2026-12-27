@@ -159,12 +159,15 @@ describe("dashboard read endpoints", () => {
   });
 
   it("GET /audit-events shows readable names, filters by action and stays in the tenant", async () => {
-    await seedWorkflow();
+    const { workflowId } = await seedWorkflow();
     const all = (await get("/audit-events", viewer)).json().events;
     expect(all[0]).toMatchObject({ action: "workflow.propose", actorName: "owner-test-key", targetName: "search_students" });
     const keys = (await get("/audit-events?action=key.create&limit=1")).json();
     expect(keys.events).toHaveLength(1);
     expect(keys.nextBefore).not.toBeNull();
+    seedRuns(workflowId, 1);
+    sql("INSERT INTO audit_events (id, tenant_id, actor, action, target) VALUES ('ran', 't1', 'cli', 'execution.run', 'run-1')");
+    expect((await get("/audit-events?action=execution.run")).json().events[0]).toMatchObject({ targetName: "search_students" });
     const theirs = (await get("/audit-events", other)).json().events;
     expect(theirs.every((e: { action: string }) => e.action === "key.create")).toBe(true);
   });
