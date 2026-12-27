@@ -89,6 +89,7 @@ New dependencies to approve: `react`, `react-dom`, `react-router`, `@tanstack/re
 - **Auth compared the raw URL** while the router matches the decoded one, so `/%6dcp-keys` skipped the key check. It never returned data (the handler crashed with a 500 that showed an internal message). Every matched route now needs a key unless it is on a short public list, and 500 answers say only "internal error".
 - **Phone layout**: a long command made the Connect page wider than the screen. Fixed, and the clipping check now looks at command boxes too.
 - **Retention** ignored the new inspections, and its test only ran a copy of the SQL. Both now use one tested function.
+- **First CI run failed** and found two bugs that local runs missed. The review and comparison cards shared a React key when version 2 was pending. And CI's `NODE_ENV=test` made Vite ship React's development build (785 KB instead of 530 KB). The keys are unique now, the build always uses production mode, and any `console.error` fails the component tests (4 failed before the fix).
 - **Some new tests** accepted any error text (`toMatchObject` with a regex checks nothing). They now use `expect.stringMatching`.
 
 ## Known limitations
