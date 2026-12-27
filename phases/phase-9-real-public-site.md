@@ -1,8 +1,10 @@
 # Phase 9 — One Real Public Website
 
-Status: NOT_STARTED
-Branch: feat/phase-9-real-site (to create)
+Status: IN_PROGRESS
+Branch: feat/phase-9-real-site
+Started: 2026-12-28
 PR: —
+Approved by owner 2026-12-28: start of phase and all remaining decisions for this phase (delegated).
 Author: divyuuu
 
 ## Goal
@@ -14,6 +16,8 @@ Prove the product on one real, publicly reachable, read-only website that explic
 **`https://quotes.toscrape.com`**, a public sandbox built for scraping practice. It has a **login form** (any credentials accepted), tag search, pagination and a list of results. That matches the product story (login → search → read results) without touching anyone's real data. Fallback: `https://books.toscrape.com` (no login).
 
 Before enabling it: check the site's `robots.txt` and terms at that time and record the result here. Rate-limit to at most 1 request per second per connection.
+
+**Checked 2026-12-28:** `https://quotes.toscrape.com/robots.txt` answers 404, so no paths are excluded. `https://toscrape.com` describes the project as a "Web Scraping Sandbox" and lists the quotes login as "any user/passwd works". There is no separate terms page. No CAPTCHA, MFA or bot defense was seen. Target accepted.
 
 ## Scope IN
 
