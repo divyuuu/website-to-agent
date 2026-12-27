@@ -19,7 +19,8 @@ const NOT_BUILT = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
 
 /** Serves the built dashboard (apps/web/dist) at /app, with client-side routes falling back to index.html. */
 export function registerWebRoutes(app: FastifyInstance, distDir: string): void {
-  app.get("/app", async (_req, reply) => reply.redirect("/app/"));
+  // "/admin" was the setup page before the dashboard; old links keep working.
+  for (const path of ["/", "/admin", "/app"]) app.get(path, async (_req, reply) => reply.redirect("/app/"));
 
   if (!existsSync(join(distDir, "index.html"))) {
     app.get("/app/*", async (_req, reply) => reply.code(503).type("text/html").send(NOT_BUILT));

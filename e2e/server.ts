@@ -1,5 +1,5 @@
 /**
- * E2E stack: fixture site, API (/admin and /app) and MCP server on a fresh temporary database.
+ * E2E stack: fixture site, API with the dashboard (/app) and MCP server on a fresh temporary database.
  * Started by playwright.config.ts (webServer). Ports come from E2E_API_PORT, E2E_FIXTURE_PORT
  * and E2E_MCP_PORT so they never collide with a developer's running servers.
  */

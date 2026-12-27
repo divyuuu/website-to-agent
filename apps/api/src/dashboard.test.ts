@@ -278,7 +278,7 @@ describe("/app static hosting", () => {
     writeFileSync(join(dir, "secret.txt"), "top secret");
     await server.close();
     start({ webDist: dist });
-    expect((await get("/app", {})).headers.location).toBe("/app/");
+    for (const url of ["/", "/admin", "/app"]) expect((await get(url, {})).headers.location, url).toBe("/app/");
     for (const url of ["/app/", "/app/workflows/123"]) {
       const res = await get(url, {});
       expect(res.statusCode).toBe(200);

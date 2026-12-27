@@ -10,7 +10,6 @@ import { registerWorkflowRoutes } from "./workflows.js";
 import { registerExecutionRoutes } from "./executions.js";
 import { registerKeyRoutes } from "./keys.js";
 import { registerMetricsRoutes } from "./metrics.js";
-import { registerAdminRoutes } from "./admin.js";
 import { registerAuditRoutes } from "./audit.js";
 import { registerInspectionRoutes, type InspectionOptions } from "./inspections.js";
 import { registerMeRoutes } from "./me.js";
@@ -48,7 +47,6 @@ export function buildServer(dbPath?: string, options: ServerOptions = {}) {
   registerAuditRoutes(server, db);
   registerMeRoutes(server, db, options.mcpUrl ?? mcpPublicUrlFromEnv());
   const inspectionsIdle = registerInspectionRoutes(server, db, options.inspections);
-  registerAdminRoutes(server);
   registerWebRoutes(server, options.webDist ?? DEFAULT_WEB_DIST);
   server.setErrorHandler((error, _req, reply) => {
     const status = (error as { statusCode?: number }).statusCode ?? 500;
