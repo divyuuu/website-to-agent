@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { openDatabase, runMigrations } from "@website-to-agent/database";
 import { TenantLimiter } from "@website-to-agent/rate-limit";
 import type { ExecutionResult, RunOptions } from "@website-to-agent/workflow-engine/runner.js";
-import { createExecutionService, type Caller, type ExecutionService } from "./index.js";
+import { createExecutionService, MAX_RESULT_BYTES, storedResult, type Caller, type ExecutionService } from "./index.js";
 
 const definition = {
   name: "search_students",
@@ -186,5 +186,46 @@ describe("execution service records", () => {
       version: 1,
     });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("stored results (dashboard history)", () => {
+  const stored = () => rows("SELECT status, result_json, error FROM execution_runs")[0] as {
+    status: string;
+    result_json: string | null;
+    error: string | null;
+  };
+
+  it("keeps the extracted rows, with secrets redacted and valid JSON", async () => {
+    seed();
+    nextResult = {
+      status: "succeeded",
+      extracted: { fields: ["note"], rows: [{ note: "password=hunter2" }, { note: 'say "hi", w2a_abcdef0123456789' }] },
+      durationMs: 5,
+    };
+    await service.execute({ caller: operator, target: { workflowId: "w1" }, inputs: ok, channel: "api" });
+    expect(JSON.parse(stored().result_json ?? "")).toEqual({
+      fields: ["note"],
+      rows: [{ note: "[redacted]" }, { note: 'say "hi", [redacted]' }],
+    });
+    expect(stored().error).toBeNull();
+  });
+
+  it("keeps the redacted error of a failed run", async () => {
+    seed();
+    nextResult = { status: "failed", error: "step failed with key w2a_abcdef0123456789", durationMs: 5 };
+    await service.execute({ caller: operator, target: { workflowId: "w1" }, inputs: ok, channel: "mcp" });
+    expect(stored()).toEqual({ status: "failed", result_json: null, error: "step failed with key [redacted]" });
+  });
+
+  it("caps large results and says so", () => {
+    const big = { fields: ["t"], rows: Array.from({ length: 5000 }, (_, i) => ({ t: `row ${i} ${"é".repeat(40)}` })) };
+    const json = storedResult(big) ?? "";
+    expect(Buffer.byteLength(json)).toBeLessThanOrEqual(MAX_RESULT_BYTES);
+    const parsed = JSON.parse(json);
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.rows[0].t).toContain("row 0");
+    expect(JSON.parse(storedResult({ rows: [{ t: "x".repeat(MAX_RESULT_BYTES * 2) }] }) ?? "")).toEqual({ rows: [], truncated: true });
+    expect(storedResult(undefined)).toBeNull();
   });
 });

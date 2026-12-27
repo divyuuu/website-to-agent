@@ -1,13 +1,13 @@
 ---
 name: ui-test
-description: Verify a UI change end to end. Runs component tests, then the Playwright E2E flow, captures screenshots at desktop (1440px) and mobile (390px), runs an axe accessibility scan, collects console errors, and reviews the screenshots for layout, overflow, clipping, alignment and contrast problems. Use for any change to apps/web, the /admin page, or any user-facing screen, and before finishing a UI phase.
+description: Verify a UI change end to end. Runs component tests, then the Playwright E2E flow, captures screenshots at desktop (1440px) and mobile (390px), runs an axe accessibility scan, collects console errors, and reviews the screenshots for layout, overflow, clipping, alignment and contrast problems. Use for any change to apps/web or any user-facing screen, and before finishing a UI phase.
 ---
 
 # ui-test
 
 ## Prerequisites
 
-- Component tests: `apps/web` with Vitest + React Testing Library (Phase 8). For the legacy `/admin` page there are no component tests; say so in the report.
+- Component tests: `apps/web` with Vitest + React Testing Library.
 - E2E: `pnpm test:e2e` (`@playwright/test` + `@axe-core/playwright`, added in Phase 7 P7-11). If it's missing, report `NOT CONFIGURED` and stop. The UI can't be declared done without it.
 - Never test against the owner's running servers or DB. Start your own stack on spare ports with one absolute DB path in a temp dir:
   ```sh
@@ -18,7 +18,7 @@ description: Verify a UI change end to end. Runs component tests, then the Playw
 
 ## Steps
 
-1. **Component tests**: `pnpm --filter ./apps/web test` (or the specific test files for the changed components). Every changed component needs default, loading, empty and error state tests. Missing ones are a FAIL.
+1. **Component tests**: `pnpm vitest run apps/web` (or the specific test files for the changed components). Every changed component needs default, loading, empty and error state tests. Missing ones are a FAIL.
 2. **E2E flows**: `pnpm test:e2e` (both projects: `desktop` 1440×900, `mobile` 390×844). Every user flow the change touches must have a spec.
 3. **Screenshots**: for every screen and state the change touches (including empty, error and loading), save full-page screenshots for both widths to `test-results/ui/<screen>-<state>-<width>.png` (git-ignored).
 4. **Accessibility**: run `AxeBuilder` on each screen and state. Any `serious` or `critical` violation is a FAIL. List `moderate` ones as warnings.

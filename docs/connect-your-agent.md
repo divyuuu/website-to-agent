@@ -11,13 +11,16 @@ Every request needs an API key in the `x-mcp-key` header. The key decides the te
 ```sh
 pnpm install
 pnpm db:migrate
-pnpm dev:all            # fixture :4100, API + /admin :3000, MCP :3001, one shared database
+pnpm keys:create-owner --tenant my-team   # prints your owner key once
+pnpm dev:all                              # dashboard + API :3000, MCP :3001, demo site :4100
 ```
 
-1. Open `http://localhost:3000/admin`, go through the five steps (connect the demo site, create, propose,
-   approve, run). The approved workflow becomes the MCP tool `search_students`.
-2. Create a key for the agent: **Advanced tools → API keys**, role `operator`, copy the secret
-   (it is shown once). Or from a shell with an owner key:
+1. Open `http://localhost:3000/app`, sign in with the owner key and go through **New workflow** (add the demo
+   site, inspect `/students`, review, approve, run). The approved workflow becomes the MCP tool `search_students`.
+2. Open **Connect an agent** and choose **Create an agent key** (role `operator`, shown once). **Test connection**
+   asks the MCP server for its tools with that key. The page also has the finished command for step 2 below.
+
+   From a shell with an owner key instead:
 
    ```sh
    curl -s -X POST http://localhost:3000/mcp-keys \
@@ -25,7 +28,7 @@ pnpm dev:all            # fixture :4100, API + /admin :3000, MCP :3001, one shar
      -d '{"name":"my-agent","role":"operator"}'
    ```
 
-No owner key yet? `pnpm keys:create-owner --tenant default` prints one.
+If agents reach the MCP server at another address, set `MCP_PUBLIC_URL` so the page shows the right one.
 
 ## 2. Claude Code
 
@@ -36,8 +39,8 @@ claude mcp list          # website-to-agent should show as connected
 ```
 
 Then, in a session, ask for example: *"Use the search_students tool to look up STU-002."*
-The answer comes from the demo site through the approved workflow. Each call shows up in
-`audit_events` as `execution.run` with the agent key as the actor.
+The answer comes from the demo site through the approved workflow. Each call shows up under
+**Run history** and **Audit log** with the agent's key name.
 
 Remove it with `claude mcp remove website-to-agent`.
 
@@ -55,7 +58,7 @@ not been verified for this project yet.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `401 unauthorized` | Missing, mistyped or revoked key | Create a new key, check the header name is `x-mcp-key` |
-| `tools/list` is empty | No approved version, or the workflow/connection is disabled | Approve in `/admin`, or re-enable via `POST /workflows/:id/enable` / `POST /connections/:id/enable` |
+| `tools/list` is empty | No approved version, or the workflow/connection is disabled | Approve or re-enable it on the workflow's page in the dashboard |
 | Call returns `forbidden` | Viewer key | Use an `operator` key |
 | Call returns `rate_limited` | Per-tenant limit (`EXEC_RATE_LIMIT_PER_MIN`, `EXEC_MAX_CONCURRENT`) | Wait `retryAfterSec` |
 | Call returns `invalid_input` | Argument missing, too long or not a string | Check the tool's input schema in `tools/list` |

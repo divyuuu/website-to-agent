@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./schema.js": "./src/schema.ts",
     "./approval.js": "./src/approval.ts",
-    "./runner.js": "./src/runner.ts"
+    "./runner.js": "./src/runner.ts",
+    "./session.js": "./src/session.ts"
   },
   "dependencies": {
     "playwright": "^1.49.1",

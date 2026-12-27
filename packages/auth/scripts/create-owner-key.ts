@@ -27,7 +27,7 @@ try {
   console.log("");
   console.log(`  ${plaintext}`);
   console.log("");
-  console.log("Use it as the x-mcp-key header, or paste it into /admin > Connection settings.");
+  console.log("Use it as the x-mcp-key header, or paste it into the dashboard's sign-in page (/app).");
 } finally {
   db.close();
 }

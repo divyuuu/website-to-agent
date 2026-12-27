@@ -23,5 +23,8 @@
   "devDependencies": {
     "@website-to-agent/api": "workspace:*",
     "@website-to-agent/fixture-site": "workspace:*"
+  },
+  "exports": {
+    ".": "./src/server.ts"
   }
 }

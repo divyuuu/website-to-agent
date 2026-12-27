@@ -149,5 +149,5 @@ Screenshots for every step at 1440 px and 390 px are in `test-results/ui/` (CI u
 
 ## Rollback
 
-- Revert the merge: `git revert -m 1 <merge-sha>` (filled in after merge).
+- Revert the merge: `git revert -m 1 812441528f10d36afa1f1476cadbd115e4c4229f`.
 - DB: migration `004_version_lifecycle.sql` is forward-only. Reverting the code leaves the new `status` / `approved_at` columns in place and the old code ignores them. **Hazard:** the old code serves the highest version of any workflow whose status is `approved`, so a workflow with v1 live and v2 still *proposed* would serve the unapproved v2 after a revert. Before reverting: approve or reject every pending version (`SELECT workflow_id, version FROM workflow_versions WHERE status = 'proposed'`), or restore the pre-upgrade backup (`docs/runbook.md`).

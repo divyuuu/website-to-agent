@@ -28,7 +28,7 @@ Workflow: branch -> commit -> PR -> merge to `main`. No direct pushes to `main`.
 | 5 | Auth + Tenant Isolation + Audit | Multi-tenant isolation, credentials, audit log | DONE |
 | 6 | Hardening + Pilot Ready | Rate limits, redaction, E2E/regression, runbook | DONE |
 | 7 | Fix + Stabilize | Fix every audit defect, green baseline, E2E harness, CI green | DONE |
-| 8 | Web Dashboard | `apps/web`: onboarding wizard, workflows, executions, keys, audit, connect-your-agent | NOT_STARTED |
+| 8 | Web Dashboard | `apps/web`: onboarding wizard, workflows, executions, keys, audit, connect-your-agent | DONE |
 | 9 | One Real Public Website | https allowlist + SSRF guards + encrypted per-connection credentials, one real read-only site | NOT_STARTED |
 | 10 | AI-Assisted Drafting | LLM turns inspection output into a schema-validated draft, human approval required | NOT_STARTED |
 | 11 | Deploy + Demo | Docker Compose, Lightsail guide, seed data, README media, 60-second demo | NOT_STARTED |
@@ -58,6 +58,7 @@ Workflow: branch -> commit -> PR -> merge to `main`. No direct pushes to `main`.
 - Phase 7 IN_PROGRESS on `fix/phase-7-stabilize` (2026-12-08).
 - Phase 7 BLOCKED_NEED_HUMAN (2026-12-08): code complete, verify PASS (96 Vitest + 12 E2E), fresh-clone flow verified. Waiting on: Claude Code manual check (P7-8), `packages/discovery` decision (P7-13), merge approval. Phases 4–6 close when Phase 7 merges.
 - **Phase 7 DONE** (2026-12-28, PR #13): 96 Vitest + 12 E2E tests green, Claude Code called the tool from a fresh clone, `packages/discovery` parked on `wip/discovery`. Phases 4, 5 and 6 are closed with it (evidence in the phase 7 file).
+- **Phase 8 DONE** (2026-12-28, PR #14): 184 Vitest + 12 E2E tests green, fresh clone verified, Claude Code connects with the command copied from the dashboard. `/admin` redirects to `/app/`.
 
 ## Rollback rule
 

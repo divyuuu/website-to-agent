@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const apiPort = Number(process.env.E2E_API_PORT ?? "3310");
 const fixturePort = Number(process.env.E2E_FIXTURE_PORT ?? "4310");
+const mcpPort = Number(process.env.E2E_MCP_PORT ?? "3311");
 
 export default defineConfig({
   testDir: "e2e",
@@ -27,6 +28,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${apiPort}/health`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { E2E_API_PORT: String(apiPort), E2E_FIXTURE_PORT: String(fixturePort) },
+    env: { E2E_API_PORT: String(apiPort), E2E_FIXTURE_PORT: String(fixturePort), E2E_MCP_PORT: String(mcpPort) },
   },
 });

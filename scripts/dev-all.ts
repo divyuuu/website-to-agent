@@ -1,5 +1,5 @@
 /**
- * pnpm dev:all — start the fixture site, the API (+ /admin) and the MCP server together.
+ * pnpm dev:all — start the fixture site, the API (+ dashboard at /app) and the MCP server together.
  *
  * - Loads <repo>/.env (shell variables win), so every process sees the same settings.
  * - Resolves DATABASE_PATH once to an absolute path, so all three share one SQLite file.
@@ -48,7 +48,7 @@ function stopAll(code: number): void {
 
 console.log(`[dev:all] NODE_ENV=${env.NODE_ENV} DATABASE_PATH=${env.DATABASE_PATH}`);
 console.log(
-  `[dev:all] fixture :${env.FIXTURE_PORT ?? 4100}  api+admin :${env.API_PORT ?? 3000}/admin  mcp :${env.MCP_PORT ?? 3001}/mcp`
+  `[dev:all] dashboard http://localhost:${env.API_PORT ?? 3000}/app  mcp http://localhost:${env.MCP_PORT ?? 3001}/mcp  demo site http://localhost:${env.FIXTURE_PORT ?? 4100}`
 );
 
 for (const service of services) {

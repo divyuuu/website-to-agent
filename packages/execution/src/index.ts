@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { canPerform, type KeyRole } from "@website-to-agent/auth";
 import type { TenantLimiter } from "@website-to-agent/rate-limit";
-import { redactError } from "@website-to-agent/secrets";
+import { redactDeep, redactError } from "@website-to-agent/secrets";
 import { countEvent, logEvent } from "@website-to-agent/observability";
 import { buildInputShape, findExecutionTarget } from "@website-to-agent/tool-registry";
 import type { WorkflowDefinition } from "@website-to-agent/workflow-engine/schema.js";
@@ -125,6 +125,25 @@ function validateInputs(definition: WorkflowDefinition, raw: unknown): { ok: tru
   return { ok: true, inputs };
 }
 
+/** Largest stored result per run. Bigger tables keep their first rows and a `truncated` flag. */
+export const MAX_RESULT_BYTES = 64 * 1024;
+
+/** Redacted, size-capped JSON for execution_runs.result_json (null when there is nothing to store). */
+export function storedResult(extracted: Record<string, unknown> | undefined): string | null {
+  if (!extracted) return null;
+  const safe = redactDeep(extracted) as Record<string, unknown>;
+  const fits = (json: string) => Buffer.byteLength(json, "utf8") <= MAX_RESULT_BYTES;
+  const full = JSON.stringify(safe);
+  if (fits(full)) return full;
+  let rows = Array.isArray(safe.rows) ? safe.rows : [];
+  while (rows.length > 0) {
+    rows = rows.slice(0, Math.floor(rows.length / 2));
+    const json = JSON.stringify({ ...safe, rows, truncated: true });
+    if (fits(json)) return json;
+  }
+  return JSON.stringify({ rows: [], truncated: true });
+}
+
 export function createExecutionService(db: DatabaseSync, options: ExecutionServiceOptions): ExecutionService {
   const runner = options.runner ?? runWorkflow;
 
@@ -185,9 +204,15 @@ export function createExecutionService(db: DatabaseSync, options: ExecutionServi
       }
       const durationMs = result.durationMs ?? Date.now() - started;
 
-      db.prepare("UPDATE execution_runs SET status = ?, duration_ms = ? WHERE id = ? AND tenant_id = ?").run(
+      const error = result.error ? redactError(result.error) : undefined;
+
+      db.prepare(
+        "UPDATE execution_runs SET status = ?, duration_ms = ?, result_json = ?, error = ? WHERE id = ? AND tenant_id = ?"
+      ).run(
         result.status,
         durationMs,
+        storedResult(result.extracted),
+        error ?? null,
         executionId,
         tenantId
       );
@@ -210,7 +235,7 @@ export function createExecutionService(db: DatabaseSync, options: ExecutionServi
         status: result.status,
         version: target.version,
         extracted: result.extracted,
-        error: result.error ? redactError(result.error) : undefined,
+        error,
         durationMs,
       };
     } finally {

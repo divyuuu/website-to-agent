@@ -10,7 +10,7 @@ Website-to-Agent turns an existing website into a few reliable, permission-aware
 
 ```
 MCP client ──x-mcp-key──> apps/mcp-server (Fastify + MCP SDK, POST /mcp, :3001)
-Browser/curl ─x-mcp-key─> apps/api        (Fastify REST + /admin UI, :3000)
+Browser/curl ─x-mcp-key─> apps/api        (Fastify REST, serves the apps/web dashboard at /app, :3000)
                                │ both use
    packages/execution (the one execution path: roles, kill switch, approval, limits, audit, redaction)
    packages/auth (keys, roles)   packages/rate-limit   packages/observability
@@ -18,7 +18,7 @@ Browser/curl ─x-mcp-key─> apps/api        (Fastify REST + /admin UI, :3000)
    packages/workflow-engine (Zod schema, approval state machine, Playwright runner)
    packages/database (node:sqlite, migrations/*.sql, one file at DATABASE_PATH)
    packages/secrets (redaction)  packages/config (env)  packages/contracts (shared Zod)
-   packages/inspection (Playwright page inventory CLI)
+   packages/inspection (Playwright page inventory for the dashboard and a CLI)
    packages/test-fixtures/site (demo school site, :4100, login demo/demo123)
 ```
 
@@ -31,16 +31,17 @@ Apps depend on packages, never the reverse. Import packages through their entryp
 | Install | `pnpm install --frozen-lockfile` |
 | Browsers (once) | `pnpm --filter @website-to-agent/workflow-engine exec playwright install chromium` |
 | Migrate | `pnpm db:migrate` |
-| Whole local stack | `pnpm dev:all` (fixture + API + MCP, one shared DB) |
+| Whole local stack | `pnpm dev:all` (builds the dashboard, then fixture + API + MCP, one shared DB) |
 | First owner key | `pnpm keys:create-owner --tenant <id>` |
 | Fixture site | `pnpm fixture:dev` (port `FIXTURE_PORT`, default 4100) |
-| API + `/admin` | `pnpm dev` (port `API_PORT`, default 3000) |
+| API + dashboard at `/app` | `pnpm dev` (port `API_PORT`, default 3000; needs `pnpm build` once) |
+| Dashboard with live reload | `pnpm web:dev` (port 5173, needs the API running) |
 | MCP server | `pnpm mcp:dev` (port `MCP_PORT`, default 3001) |
 | Lint / types | `pnpm lint` · `pnpm typecheck` |
 | Unit + integration | `pnpm test` (Vitest; includes real Chromium runs) |
 | One test file | `pnpm vitest run path/to/file.test.ts` |
-| E2E | `pnpm test:e2e` (Playwright: /admin at 1440 and 390 px, axe, console; screenshots in `test-results/ui/`) |
-| Build | none yet (apps run via `tsx`); the web build arrives in Phase 8 |
+| E2E | `pnpm test:e2e` (builds, then Playwright: /app at 1440 and 390 px, axe, console; screenshots in `test-results/ui/`) |
+| Build | `pnpm build` (dashboard into `apps/web/dist`; the server apps run via `tsx`) |
 | Inspect a page | `pnpm inspect --url http://localhost:4100/` |
 
 `.env` at the repo root is loaded by every entrypoint (shell wins). A relative `DATABASE_PATH` resolves against the repo root, so all processes share one file. Header auth (`x-tenant-id`) only works with `NODE_ENV=development` and only until the tenant has an owner key; tests use real keys (`apps/api/src/test-support.ts`).

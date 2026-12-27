@@ -11,16 +11,8 @@ export interface ConsoleLog {
 
 /** Each test gets its own tenant (dev header bootstrap) and a console-error collector. */
 export const test = base.extend<{ tenant: string; consoleLog: ConsoleLog }>({
-  tenant: async ({ page }, use, testInfo) => {
-    const tenant = `e2e_${testInfo.project.name}_${Math.random().toString(16).slice(2, 10)}`;
-    await page.addInitScript((t) => {
-      if (!sessionStorage.getItem("w2a.e2e.init")) {
-        localStorage.setItem("w2a.tenant", t);
-        localStorage.removeItem("w2a.key");
-        sessionStorage.setItem("w2a.e2e.init", "1");
-      }
-    }, tenant);
-    await use(tenant);
+  tenant: async ({ browserName }, use, testInfo) => {
+    await use(`e2e_${browserName}_${testInfo.project.name}_${Math.random().toString(16).slice(2, 10)}`);
   },
   consoleLog: async ({ page }, use) => {
     const log: ConsoleLog = { errors: [], failedRequests: [] };
@@ -56,8 +48,7 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
 
 /**
  * Layout check (AUDIT B9): nothing visible sticks out of the viewport horizontally,
- * and nothing is cut off by an ancestor that clips its overflow. Scrollable strips
- * that are meant to scroll (the step rail on mobile) are skipped.
+ * and nothing is cut off by an ancestor that clips its overflow.
  */
 export async function expectNoClipping(page: Page, label: string): Promise<void> {
   const offenders = await page.evaluate(() => {
@@ -66,12 +57,11 @@ export async function expectNoClipping(page: Page, label: string): Promise<void>
     if (document.documentElement.scrollWidth > vw + 1) {
       out.push(`page scrolls horizontally: ${document.documentElement.scrollWidth} > ${vw}`);
     }
-    const selector = "main h1, main h2, main p, main label, main button, main input, main select, main textarea, main td, main th, main .badge, main dd, header button, header .pill";
+    const selector = "main h1, main h2, main p, main label, main button, main input, main select, main textarea, main td, main th, main .badge, main dd, main pre, header button";
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
       if (el.closest("[hidden], details:not([open]) > :not(summary)")) continue;
-      if (el.closest(".stepper")) continue;
       const name = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
       if (rect.left < -1 || rect.right > vw + 1) {
         out.push(`${name} outside viewport (${Math.round(rect.left)}..${Math.round(rect.right)} of ${vw})`);
