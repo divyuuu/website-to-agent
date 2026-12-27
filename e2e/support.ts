@@ -66,7 +66,7 @@ export async function expectNoClipping(page: Page, label: string): Promise<void>
     if (document.documentElement.scrollWidth > vw + 1) {
       out.push(`page scrolls horizontally: ${document.documentElement.scrollWidth} > ${vw}`);
     }
-    const selector = "main h1, main h2, main p, main label, main button, main input, main select, main textarea, main td, main th, main .badge, main dd, header button, header .pill";
+    const selector = "main h1, main h2, main p, main label, main button, main input, main select, main textarea, main td, main th, main .badge, main dd, main pre, header button, header .pill";
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
