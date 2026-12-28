@@ -142,7 +142,6 @@ function ListFields({ step, page, onChange }: { step: Extract<WorkflowStep, { ex
       {found.length > 0 && (
         <SelectField
           label="Lists found on the page"
-          className="sm:col-span-2"
           value={found.findIndex((l) => l.item === item)}
           onChange={(e) => {
             const list = found[Number(e.target.value)];

@@ -3,6 +3,9 @@ import AxeBuilder from "@axe-core/playwright";
 
 export const FIXTURE_URL = `http://127.0.0.1:${process.env.E2E_FIXTURE_PORT ?? "4310"}`;
 
+/** The saved quotes.toscrape.com pages, served on this computer. */
+export const QUOTES_URL = `http://127.0.0.1:${process.env.E2E_QUOTES_PORT ?? "4311"}`;
+
 export interface ConsoleLog {
   errors: string[];
   /** Browser-logged failed fetches (4xx/5xx), expected only in error-path tests. */
