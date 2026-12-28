@@ -65,11 +65,12 @@ export function runMigrations(db: DatabaseSync): void {
 }
 
 /** Deletes runs and inspections older than `days`. Audit events are never deleted. */
-export function deleteOldHistory(db: DatabaseSync, days: number): { executions: number; inspections: number } {
+export function deleteOldHistory(db: DatabaseSync, days: number): { executions: number; inspections: number; aiDrafts: number } {
   if (!Number.isInteger(days) || days < 1) throw new Error("retention days must be a whole number of at least 1");
   const age = `-${days} days`;
   return {
     executions: Number(db.prepare("DELETE FROM execution_runs WHERE created_at < datetime('now', ?)").run(age).changes),
+    aiDrafts: Number(db.prepare("DELETE FROM ai_drafts WHERE created_at < datetime('now', ?)").run(age).changes),
     inspections: Number(db.prepare("DELETE FROM inspections WHERE created_at < datetime('now', ?)").run(age).changes),
   };
 }

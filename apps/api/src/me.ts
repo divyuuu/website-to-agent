@@ -14,7 +14,7 @@ function parseRpcBody(text: string): unknown {
   return JSON.parse(data ? data.slice(5) : text);
 }
 
-export function registerMeRoutes(app: FastifyInstance, db: DatabaseSync, mcpUrl: string): void {
+export function registerMeRoutes(app: FastifyInstance, db: DatabaseSync, { mcpUrl, aiDrafting }: { mcpUrl: string; aiDrafting: boolean }): void {
   /** Who am I: lets the dashboard adapt to the role of the pasted key. */
   app.get("/me", async (req) => {
     const auth = authOf(req);
@@ -23,7 +23,7 @@ export function registerMeRoutes(app: FastifyInstance, db: DatabaseSync, mcpUrl:
           | { name: string }
           | undefined)
       : undefined;
-    return { ok: true, tenantId: auth.tenantId, role: auth.role, keyId: auth.keyId, keyName: key?.name ?? null, mcpUrl };
+    return { ok: true, tenantId: auth.tenantId, role: auth.role, keyId: auth.keyId, keyName: key?.name ?? null, mcpUrl, aiDrafting };
   });
 
   /**
