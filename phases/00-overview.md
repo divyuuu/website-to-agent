@@ -30,7 +30,7 @@ Workflow: branch -> commit -> PR -> merge to `main`. No direct pushes to `main`.
 | 7 | Fix + Stabilize | Fix every audit defect, green baseline, E2E harness, CI green | DONE |
 | 8 | Web Dashboard | `apps/web`: onboarding wizard, workflows, executions, keys, audit, connect-your-agent | DONE |
 | 9 | One Real Public Website | https allowlist + SSRF guards + encrypted per-connection credentials, one real read-only site | DONE |
-| 10 | AI-Assisted Drafting | LLM turns inspection output into a schema-validated draft, human approval required | IN_PROGRESS |
+| 10 | AI-Assisted Drafting | LLM turns inspection output into a schema-validated draft, human approval required | DONE |
 | 11 | Deploy + Demo | Docker Compose, Lightsail guide, seed data, README media, 60-second demo | NOT_STARTED |
 
 ## How to update this memory
@@ -62,6 +62,7 @@ Workflow: branch -> commit -> PR -> merge to `main`. No direct pushes to `main`.
 - Phase 9 IN_PROGRESS on `feat/phase-9-real-site` (2026-12-28).
 - **Phase 9 DONE** (2026-12-29, PR #15): 244 Vitest + 16 E2E tests green. Claude Code called `search_quotes_by_tag` on the live quotes.toscrape.com and got 10 correct quotes. Public websites need an owner's approval, sign-ins are encrypted, and the browser can reach only the approved website.
 - Phase 10 IN_PROGRESS on `feat/phase-10-ai-drafting` (2026-12-29).
+- **Phase 10 DONE** (2026-12-29, PR #16): 300 Vitest + 18 E2E tests green. AI drafts are checked against the inspected page, marked, and reviewed like any other version. **Open:** one draft with the real model, which needs the owner's `MODEL_API_KEY`.
 
 ## Rollback rule
 
