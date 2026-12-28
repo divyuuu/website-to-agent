@@ -253,7 +253,7 @@ function StepList({ definition, onChange, page }: EditorProps) {
   return (
     <div className="grid gap-4">
       <CheckboxField
-        label="Sign in to the website first, with the details saved for it"
+        label="Sign in to the website first"
         checked={definition.preconditions.includes("authenticated_session")}
         onChange={(e) => onChange({ ...definition, preconditions: e.target.checked ? ["authenticated_session"] : [] })}
       />
