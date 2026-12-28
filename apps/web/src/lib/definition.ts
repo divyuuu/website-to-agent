@@ -37,8 +37,8 @@ export function toName(text: string, fallback = "value"): string {
 }
 
 /** A starting name for the first tool on a website: "https://quotes.example.com" → "read_quotes". */
-export function suggestedName(website: Pick<Connection, "baseUrl" | "kind">): string {
-  if (website.kind === "local") return "search_students";
+export function suggestedName(website: Pick<Connection, "baseUrl">, demoSite: string | null): string {
+  if (website.baseUrl === demoSite) return "search_students";
   const host = new URL(website.baseUrl).hostname.replace(/^www\./, "");
   return `read_${toName(host.split(".")[0], "website")}`;
 }

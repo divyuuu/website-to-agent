@@ -56,7 +56,7 @@ export function mockApi(routes: Routes): Call[] {
 export const fail = (status: number, error: string, extra: object = {}) => ({ status, body: { ok: false, error, ...extra } });
 
 export function me(role: Role) {
-  return { tenantId: "acme", role, keyId: "k-me", keyName: "laptop", mcpUrl: "http://localhost:3001/mcp", aiDrafting: false };
+  return { tenantId: "acme", role, keyId: "k-me", keyName: "laptop", mcpUrl: "http://localhost:3001/mcp", demoSite: "http://localhost:4100", aiDrafting: false };
 }
 
 /** Renders the whole app at `path`, already signed in with `role`. */

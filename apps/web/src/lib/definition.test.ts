@@ -112,9 +112,11 @@ describe("editing helpers", () => {
   });
 
   it("suggests a tool name from the website", () => {
-    expect(suggestedName({ kind: "public", baseUrl: "https://quotes.toscrape.com" })).toBe("read_quotes");
-    expect(suggestedName({ kind: "public", baseUrl: "https://www.4ever-shop.example" })).toBe("read_ever_shop");
-    expect(suggestedName({ kind: "local", baseUrl: "http://localhost:4100" })).toBe("search_students");
+    const demo = "http://demo-site:4100";
+    expect(suggestedName({ baseUrl: "https://quotes.toscrape.com" }, demo)).toBe("read_quotes");
+    expect(suggestedName({ baseUrl: "https://www.4ever-shop.example" }, null)).toBe("read_ever_shop");
+    expect(suggestedName({ baseUrl: "http://localhost:8080" }, demo)).toBe("read_localhost");
+    expect(suggestedName({ baseUrl: demo }, demo)).toBe("search_students");
   });
 
   it("explains what is missing in every new step", () => {
