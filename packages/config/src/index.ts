@@ -92,7 +92,7 @@ export function loadConfig(): AppConfig {
     mcpPort: port("MCP_PORT", "3001"),
     mcpPublicUrl: mcpPublicUrlFromEnv(),
     databasePath: resolveFromRepoRoot(process.env.DATABASE_PATH?.trim() || DEFAULT_DATABASE_PATH),
-    appBaseUrl: required("APP_BASE_URL", "http://localhost:3000"),
+    appBaseUrl: httpUrl("APP_BASE_URL", process.env.APP_BASE_URL?.trim() || `http://localhost:${port("API_PORT", "3000")}`),
     logLevel: required("LOG_LEVEL", "info"),
   };
 }

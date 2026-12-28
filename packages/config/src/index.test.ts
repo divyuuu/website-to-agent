@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeOnSignal, demoSiteUrlFromEnv, loadConfig, loadDotEnv, mcpInternalUrlFromEnv, mcpPublicUrlFromEnv, repoRoot, resolveFromRepoRoot } from "./index.js";
 
-const KEYS = ["NODE_ENV", "FIXTURE_PORT", "DEMO_SITE_URL", "MCP_INTERNAL_URL", "API_PORT", "MCP_PORT", "MCP_PUBLIC_URL", "DATABASE_PATH", "W2A_TEST_FROM_FILE", "W2A_TEST_SHELL"] as const;
+const KEYS = ["APP_BASE_URL", "NODE_ENV", "FIXTURE_PORT", "DEMO_SITE_URL", "MCP_INTERNAL_URL", "API_PORT", "MCP_PORT", "MCP_PUBLIC_URL", "DATABASE_PATH", "W2A_TEST_FROM_FILE", "W2A_TEST_SHELL"] as const;
 const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
 
 afterEach(() => {
@@ -22,6 +22,14 @@ describe("config", () => {
     expect(config.mcpPort).toBe(3001);
     expect(config.databasePath).toBe(join(repoRoot, "data", "app.db"));
     expect(resolveFromRepoRoot("/abs/x.db")).toBe("/abs/x.db");
+  });
+
+  it("follows API_PORT in the dashboard's address unless one is set", () => {
+    process.env.API_PORT = "3100";
+    delete process.env.APP_BASE_URL;
+    expect(new URL(loadConfig().appBaseUrl).origin).toBe("http://localhost:3100");
+    process.env.APP_BASE_URL = "https://demo.example.com";
+    expect(new URL(loadConfig().appBaseUrl).origin).toBe("https://demo.example.com");
   });
 
   it("rejects invalid ports", () => {
