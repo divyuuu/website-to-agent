@@ -1,4 +1,5 @@
 import { loadConfig, loadDotEnv } from "@website-to-agent/config";
+import { checkConnectionConfig } from "@website-to-agent/connections";
 import { buildMcpServer } from "./server.js";
 
 const isMain =
@@ -8,6 +9,7 @@ const isMain =
 
 if (isMain) {
   loadDotEnv();
+  checkConnectionConfig();
   const config = loadConfig();
   const app = buildMcpServer(config.databasePath);
   app.listen({ port: config.mcpPort, host: "0.0.0.0" }).then(() => {

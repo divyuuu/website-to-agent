@@ -12,6 +12,7 @@
     "@fastify/static": "^11.0.0",
     "@website-to-agent/auth": "workspace:*",
     "@website-to-agent/config": "workspace:*",
+    "@website-to-agent/connections": "workspace:*",
     "@website-to-agent/database": "workspace:*",
     "@website-to-agent/execution": "workspace:*",
     "@website-to-agent/inspection": "workspace:*",

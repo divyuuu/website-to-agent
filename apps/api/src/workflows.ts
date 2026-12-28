@@ -11,19 +11,9 @@ import {
   isVersionStatus,
   type VersionState,
 } from "@website-to-agent/workflow-engine";
+import { audit } from "./audit-log.js";
 import { actor, authOf, emptyBody, idParams, parse, requireRole } from "./http.js";
 
-function isAllowedBaseUrl(raw: string): boolean {
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== "http:") return false;
-    return u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
-  } catch {
-    return false;
-  }
-}
-
-const connectionBody = z.object({ baseUrl: z.string().max(500) }).strict();
 const workflowBody = z
   .object({
     stableName: z.string().max(80).regex(/^[a-z][a-z0-9_]*$/, "lowercase letters, digits and _; must start with a letter"),
@@ -33,16 +23,6 @@ const workflowBody = z
 const proposeBody = z.object({ definition: z.unknown() }).strict();
 const versionParams = z.object({ id: z.string().min(1).max(64), version: z.coerce.number().int().min(1) }).strict();
 const decisionBody = z.object({ version: z.number().int().min(1).optional() }).strict().optional();
-
-function audit(db: DatabaseSync, tenantId: string, who: string, action: string, target: string): void {
-  db.prepare("INSERT INTO audit_events (id, tenant_id, actor, action, target) VALUES (?, ?, ?, ?, ?)").run(
-    randomUUID(),
-    tenantId,
-    who,
-    action,
-    target
-  );
-}
 
 function versionStates(db: DatabaseSync, tenantId: string, workflowId: string): VersionState[] {
   const rows = db
@@ -72,32 +52,6 @@ function loadWorkflow(db: DatabaseSync, tenantId: string, id: string) {
 }
 
 export function registerWorkflowRoutes(app: FastifyInstance, db: DatabaseSync): void {
-  app.post("/connections", async (req, reply) => {
-    if (!requireRole(req, reply, "operator")) return reply;
-    const body = parse(connectionBody, req.body, reply, "body");
-    if (!body) return reply;
-    if (!isAllowedBaseUrl(body.baseUrl)) {
-      return reply.code(400).send({ ok: false, error: "baseUrl must be an http localhost URL" });
-    }
-    const tenantId = authOf(req).tenantId;
-    const id = randomUUID();
-    db.prepare(
-      "INSERT INTO website_connections (id, tenant_id, base_url, status) VALUES (?, ?, ?, 'active')"
-    ).run(id, tenantId, body.baseUrl);
-    return reply.code(201).send({ ok: true, id, baseUrl: body.baseUrl });
-  });
-
-  app.get("/connections", async (req) => {
-    const connections = db
-      .prepare(
-        `SELECT c.id, c.base_url AS baseUrl, c.status, c.created_at AS createdAt,
-           (SELECT COUNT(*) FROM workflows w WHERE w.connection_id = c.id AND w.tenant_id = c.tenant_id) AS workflowCount
-         FROM website_connections c WHERE c.tenant_id = ? ORDER BY c.rowid DESC`
-      )
-      .all(authOf(req).tenantId);
-    return { ok: true, connections };
-  });
-
   app.post("/workflows", async (req, reply) => {
     if (!requireRole(req, reply, "operator")) return reply;
     const body = parse(workflowBody, req.body, reply, "body");
@@ -194,47 +148,20 @@ export function registerWorkflowRoutes(app: FastifyInstance, db: DatabaseSync): 
     });
   }
 
-  for (const kind of ["workflows", "connections"] as const) {
-    const table = kind === "workflows" ? "workflows" : "website_connections";
-    const noun = kind === "workflows" ? "workflow" : "connection";
-
-    app.post(`/${kind}/:id/disable`, async (req, reply) => {
+  for (const action of ["disable", "enable"] as const) {
+    app.post(`/workflows/:id/${action}`, async (req, reply) => {
       if (!requireRole(req, reply, "owner")) return reply;
       const params = parse(idParams, req.params, reply, "params");
       if (!params) return reply;
       if (parse(emptyBody, req.body, reply, "body") === undefined && reply.sent) return reply;
       const tenantId = authOf(req).tenantId;
-      const row = db.prepare(`SELECT id, status FROM ${table} WHERE id = ? AND tenant_id = ?`).get(params.id, tenantId) as
-        | { id: string; status: string }
-        | undefined;
-      if (!row) return reply.code(404).send({ ok: false, error: `${noun} not found` });
-      if (row.status !== "disabled") {
-        db.prepare(`UPDATE ${table} SET status = 'disabled' WHERE id = ? AND tenant_id = ?`).run(row.id, tenantId);
-        audit(db, tenantId, actor(req), `${noun}.disable`, row.id);
-      }
-      return reply.send({ ok: true, status: "disabled" });
-    });
-
-    app.post(`/${kind}/:id/enable`, async (req, reply) => {
-      if (!requireRole(req, reply, "owner")) return reply;
-      const params = parse(idParams, req.params, reply, "params");
-      if (!params) return reply;
-      if (parse(emptyBody, req.body, reply, "body") === undefined && reply.sent) return reply;
-      const tenantId = authOf(req).tenantId;
-      const row = db.prepare(`SELECT id, status FROM ${table} WHERE id = ? AND tenant_id = ?`).get(params.id, tenantId) as
-        | { id: string; status: string }
-        | undefined;
-      if (!row) return reply.code(404).send({ ok: false, error: `${noun} not found` });
-      if (row.status !== "disabled") return reply.send({ ok: true, status: row.status });
-      let status: string;
-      if (kind === "workflows") {
-        db.prepare("UPDATE workflows SET status = 'draft' WHERE id = ? AND tenant_id = ?").run(row.id, tenantId);
-        status = refreshStatus(db, tenantId, row.id);
-      } else {
-        db.prepare("UPDATE website_connections SET status = 'active' WHERE id = ? AND tenant_id = ?").run(row.id, tenantId);
-        status = "active";
-      }
-      audit(db, tenantId, actor(req), `${noun}.enable`, row.id);
+      const row = loadWorkflow(db, tenantId, params.id);
+      if (!row) return reply.code(404).send({ ok: false, error: "workflow not found" });
+      const disabled = row.status === "disabled";
+      if (disabled === (action === "disable")) return reply.send({ ok: true, status: row.status });
+      db.prepare("UPDATE workflows SET status = ? WHERE id = ? AND tenant_id = ?").run(disabled ? "draft" : "disabled", row.id, tenantId);
+      const status = disabled ? refreshStatus(db, tenantId, row.id) : "disabled";
+      audit(db, tenantId, actor(req), `workflow.${action}`, row.id);
       return reply.send({ ok: true, status });
     });
   }

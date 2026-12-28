@@ -18,7 +18,8 @@
     "@website-to-agent/rate-limit": "workspace:*",
     "@website-to-agent/tool-registry": "workspace:*",
     "fastify": "^5.2.0",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "@website-to-agent/connections": "workspace:*"
   },
   "devDependencies": {
     "@website-to-agent/api": "workspace:*",

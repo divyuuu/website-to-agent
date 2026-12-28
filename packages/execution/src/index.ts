@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { canPerform, type KeyRole } from "@website-to-agent/auth";
+import { EncryptionUnavailable, signInFor, SignInMissing } from "@website-to-agent/connections";
 import type { TenantLimiter } from "@website-to-agent/rate-limit";
 import { redactDeep, redactError } from "@website-to-agent/secrets";
 import { countEvent, logEvent } from "@website-to-agent/observability";
@@ -18,7 +19,7 @@ import {
  * The one execution path for every channel (REST API and MCP).
  *
  * Order of checks: role (operator+) -> workflow exists in the caller's tenant ->
- * workflow not disabled -> an approved version exists -> connection active ->
+ * workflow not disabled -> an approved version exists -> website approved and active ->
  * inputs valid -> idempotent replay -> rate limit -> run. A run always writes an
  * execution_runs row and an audit event, and its error text is redacted.
  */
@@ -47,6 +48,7 @@ export type RefusalCode =
   | "not_found"
   | "workflow_disabled"
   | "needs_approval"
+  | "connection_pending"
   | "connection_disabled"
   | "invalid_input"
   | "rate_limited";
@@ -56,6 +58,7 @@ const HTTP_STATUS: Record<RefusalCode, 400 | 403 | 404 | 409 | 429> = {
   not_found: 404,
   workflow_disabled: 409,
   needs_approval: 409,
+  connection_pending: 409,
   connection_disabled: 409,
   invalid_input: 400,
   rate_limited: 429,
@@ -158,6 +161,7 @@ export function createExecutionService(db: DatabaseSync, options: ExecutionServi
     if (!target.versionId || target.version === null || !target.definition) {
       return refuse("needs_approval", "needs_approval");
     }
+    if (target.connectionStatus === "pending") return refuse("connection_pending", "connection_pending");
     if (target.connectionStatus !== "active") return refuse("connection_disabled", "connection_disabled");
 
     const definition = target.definition as unknown as WorkflowDefinition;
@@ -197,10 +201,17 @@ export function createExecutionService(db: DatabaseSync, options: ExecutionServi
           baseUrl: target.baseUrl,
           definition,
           inputs: checked.inputs,
+          signIn: definition.preconditions.includes("authenticated_session")
+            ? signInFor(db, tenantId, target.connectionId, target.baseUrl)
+            : null,
           timeoutMs: options.timeoutMs ?? timeoutFromEnv(),
         });
       } catch (err) {
-        result = { status: "failed", error: `execution failed: ${redactError(err)}`, durationMs: Date.now() - started };
+        const durationMs = Date.now() - started;
+        result =
+          err instanceof SignInMissing || err instanceof EncryptionUnavailable
+            ? { status: "blocked_for_auth", error: err.message, durationMs }
+            : { status: "failed", error: `execution failed: ${redactError(err)}`, durationMs };
       }
       const durationMs = result.durationMs ?? Date.now() - started;
 

@@ -16,8 +16,10 @@
     "inspect": "pnpm --filter @website-to-agent/inspection inspect",
     "retention": "tsx packages/database/scripts/retention.ts",
     "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter @website-to-agent/web typecheck",
+    "env:init": "tsx scripts/env-init.ts",
     "db:migrate": "tsx packages/database/scripts/migrate.ts",
     "keys:create-owner": "tsx packages/auth/scripts/create-owner-key.ts",
     "test:e2e": "pnpm build && playwright test"
