@@ -10,25 +10,22 @@ import { Button } from "../components/ui/button.js";
 import { Card, CardTitle } from "../components/ui/card.js";
 import { CheckboxField, SelectField, TextField } from "../components/ui/field.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui/states.js";
+import { ApproveWebsite, SignInDialog } from "../components/website-actions.js";
 import { ApiError } from "../lib/api.js";
-import { draftFromInspection, emptyDefinition, issuesOf, type WorkflowDefinition } from "../lib/definition.js";
+import { draftFromInspection, emptyDefinition, issuesOf, suggestedName, type WorkflowDefinition } from "../lib/definition.js";
 import {
   connectionsSchema,
   createdSchema,
   inspectionSchema,
   okSchema,
   proposedSchema,
+  type Connection,
   type SiteInspection,
 } from "../lib/schemas.js";
 import { useSession } from "../lib/session.js";
 import { cn } from "../lib/utils.js";
 
 const STEPS = ["Website", "Page", "Task", "Review", "Run"];
-
-interface Site {
-  id: string;
-  baseUrl: string;
-}
 
 function Stepper({ current }: { current: number }) {
   return (
@@ -47,24 +44,43 @@ function Stepper({ current }: { current: number }) {
   );
 }
 
-function WebsiteStep({ onDone }: { onDone: (site: Site) => void }) {
+function useConnections() {
+  const { request } = useSession();
+  return { queryKey: ["connections"], queryFn: () => request(connectionsSchema, "/connections") };
+}
+
+function WebsiteStep({ onDone }: { onDone: (id: string) => void }) {
   const { request } = useSession();
   const queryClient = useQueryClient();
+  const connections = useConnections();
   const [url, setUrl] = useState("http://localhost:4100");
   const [picked, setPicked] = useState("");
-  const existing = useQuery({ queryKey: ["connections"], queryFn: () => request(connectionsSchema, "/connections") });
-  const active = (existing.data?.connections ?? []).filter((c) => c.status === "active");
+  const existing = useQuery(connections);
+  const known = existing.data?.connections ?? [];
+  const active = known.filter((c) => c.status === "active");
+  const pending = known.filter((c) => c.status === "pending");
   const add = useMutation({
-    mutationFn: () => request(createdSchema, "/connections", { body: { baseUrl: url.trim() } }),
-    onSuccess: ({ id }) => {
-      void queryClient.invalidateQueries({ queryKey: ["connections"] });
-      onDone({ id, baseUrl: url.trim() });
+    mutationFn: async () => {
+      const origin = URL.canParse(url.trim()) ? new URL(url.trim()).origin : null;
+      const same = known.find((c) => c.baseUrl === origin && c.status !== "disabled");
+      const id = same?.id ?? (await request(createdSchema, "/connections", { body: { baseUrl: url.trim() } })).id;
+      const fresh = await queryClient.fetchQuery({ ...connections, staleTime: 0 });
+      return { id, ready: fresh.connections.some((c) => c.id === id && c.status === "active") };
     },
+    // A public website stays on this step, now listed as waiting for approval.
+    onSuccess: ({ id, ready }) => ready && onDone(id),
   });
   const chosen = active.find((c) => c.id === (picked || active[0]?.id));
   return (
     <Card>
-      <CardTitle hint="Only websites on this computer can be connected for now.">Which website?</CardTitle>
+      <CardTitle hint="A public https website you are allowed to automate, or one on this computer.">Which website?</CardTitle>
+      {pending.length > 0 && (
+        <div className="mb-6 grid gap-4 border-b border-line pb-6">
+          {pending.map((c) => (
+            <ApproveWebsite key={c.id} website={c} onApproved={() => onDone(c.id)} />
+          ))}
+        </div>
+      )}
       {active.length > 0 && (
         <div className="mb-6 flex flex-wrap items-end gap-3 border-b border-line pb-6">
           <div className="min-w-60 flex-1">
@@ -76,7 +92,7 @@ function WebsiteStep({ onDone }: { onDone: (site: Site) => void }) {
               ))}
             </SelectField>
           </div>
-          <Button onClick={() => chosen && onDone(chosen)}>Use this website</Button>
+          <Button onClick={() => chosen && onDone(chosen.id)}>Use this website</Button>
         </div>
       )}
       <form
@@ -88,17 +104,17 @@ function WebsiteStep({ onDone }: { onDone: (site: Site) => void }) {
       >
         <div className="min-w-60 flex-1">
           <TextField
-            label={active.length ? "Or add another address" : "Website address"}
+            label={active.length || pending.length ? "Or add another address" : "Website address"}
             hint="The demo school site runs at http://localhost:4100"
             inputMode="url"
             required
             maxLength={500}
             value={url}
-            error={add.error ? (add.error instanceof ApiError && add.error.status === 400 ? "Use an address like http://localhost:4100." : add.error.message) : null}
+            error={add.error?.message}
             onChange={(e) => setUrl(e.target.value)}
           />
         </div>
-        <Button type="submit" className="mt-[29px]" variant={active.length ? "secondary" : "primary"} loading={add.isPending}>
+        <Button type="submit" className="mt-[29px]" variant={active.length || pending.length ? "secondary" : "primary"} loading={add.isPending}>
           Add website
         </Button>
       </form>
@@ -113,6 +129,7 @@ function InspectionResultView({ page }: { page: SiteInspection }) {
     ["Buttons", page.controls.filter((c) => c.role === "button").map((c) => c.name)],
     ["Headings", page.controls.filter((c) => c.role === "heading").map((c) => c.name)],
     ["Table columns", page.tables[0]?.headers ?? []],
+    ["Lists", page.lists.map((l) => `${l.item} (${l.count} items with ${l.fields.map((f) => f.name).join(", ")})`)],
   ];
   return (
     <dl className="grid gap-4 text-sm sm:grid-cols-2">
@@ -134,7 +151,31 @@ interface Inspected {
   page: SiteInspection | null;
 }
 
-function PageStep({ site, onBack, onDone }: { site: Site; onBack: () => void; onDone: (result: Inspected) => void }) {
+function SignInChoice({ site, checked, onChange }: { site: Connection; checked: boolean; onChange: (checked: boolean) => void }) {
+  const { can } = useSession();
+  const [editing, setEditing] = useState(false);
+  const missing = site.kind === "public" && !site.signInSavedAt;
+  return (
+    <div className="grid gap-2">
+      <CheckboxField label={site.signInSavedAt || missing ? "Sign in first, with the saved details" : "Sign in first, with the demo site's login"} checked={checked} disabled={missing} onChange={(e) => onChange(e.target.checked)} />
+      {missing && (
+        <p className="text-[13px] text-dim">
+          No sign-in details are saved for this website.{" "}
+          {can("owner") ? (
+            <button type="button" className="text-link underline underline-offset-2" onClick={() => setEditing(true)}>
+              Add them
+            </button>
+          ) : (
+            "An owner can add them on the Websites page."
+          )}
+        </p>
+      )}
+      <SignInDialog website={site} open={editing} onOpenChange={setEditing} />
+    </div>
+  );
+}
+
+function PageStep({ site, onBack, onDone }: { site: Connection; onBack: () => void; onDone: (result: Inspected) => void }) {
   const { request } = useSession();
   const [path, setPath] = useState("/");
   const [signIn, setSignIn] = useState(false);
@@ -165,8 +206,8 @@ function PageStep({ site, onBack, onDone }: { site: Site; onBack: () => void; on
           start.mutate({ path: path.trim(), signIn });
         }}
       >
-        <TextField label="Page path" hint="For the demo site, use /students" value={path} required maxLength={200} pattern="/.*" title="Starts with /" onChange={(e) => setPath(e.target.value)} />
-        <CheckboxField label="Sign in first (uses the demo site's login)" checked={signIn} onChange={(e) => setSignIn(e.target.checked)} />
+        <TextField label="Page path" hint={site.kind === "local" ? "For the demo site, use /students" : "The part after the address, for example /products"} value={path} required maxLength={200} pattern="/.*" title="Starts with /" onChange={(e) => setPath(e.target.value)} />
+        <SignInChoice site={site} checked={signIn} onChange={setSignIn} />
         <div className="flex flex-wrap gap-3">
           <Button type="submit" variant={page ? "secondary" : "primary"} loading={running}>
             {running ? "Inspecting" : page ? "Inspect again" : "Inspect page"}
@@ -182,7 +223,7 @@ function PageStep({ site, onBack, onDone }: { site: Site; onBack: () => void; on
             {page.asksForSignIn && !asked.signIn && (
               <p className="text-sm text-warn">This page asks for a sign-in. Tick “Sign in first” and inspect again to see what is behind it.</p>
             )}
-            {page.controls.length || page.tables.length ? <InspectionResultView page={page} /> : <p className="text-sm text-muted">Nothing usable was found on this page.</p>}
+            {page.controls.length || page.tables.length || page.lists.length ? <InspectionResultView page={page} /> : <p className="text-sm text-muted">Nothing usable was found on this page.</p>}
           </section>
         )}
       </div>
@@ -203,7 +244,7 @@ function PageStep({ site, onBack, onDone }: { site: Site; onBack: () => void; on
 }
 
 function TaskStep({ site, inspected, definition, setDefinition, created, onCreated, onBack, onDone }: {
-  site: Site;
+  site: Connection;
   inspected: Inspected;
   definition: WorkflowDefinition;
   setDefinition: (d: WorkflowDefinition) => void;
@@ -284,7 +325,7 @@ function TaskStep({ site, inspected, definition, setDefinition, created, onCreat
   );
 }
 
-function ReviewStep({ site, definition, workflowId, onDone }: { site: Site; definition: WorkflowDefinition; workflowId: string; onDone: () => void }) {
+function ReviewStep({ site, definition, workflowId, onDone }: { site: Connection; definition: WorkflowDefinition; workflowId: string; onDone: () => void }) {
   const { request, can } = useSession();
   const queryClient = useQueryClient();
   const [agreed, setAgreed] = useState(false);
@@ -327,7 +368,9 @@ function ReviewStep({ site, definition, workflowId, onDone }: { site: Site; defi
 export function SetupScreen() {
   const { can } = useSession();
   const [step, setStep] = useState(0);
-  const [site, setSite] = useState<Site | null>(null);
+  // The website is read from the shared list, so approving it or saving a sign-in shows here at once.
+  const [siteId, setSiteId] = useState<string | null>(null);
+  const site = useQuery({ ...useConnections(), enabled: can("operator") }).data?.connections.find((c) => c.id === siteId);
   const [inspected, setInspected] = useState<Inspected | null>(null);
   const [definition, setDefinition] = useState<WorkflowDefinition>(() => emptyDefinition("search_students"));
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
@@ -356,8 +399,9 @@ export function SetupScreen() {
       <div ref={region} tabIndex={-1} role="group" aria-label={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`} className="outline-none">
         {step === 0 && (
           <WebsiteStep
-            onDone={(next) => {
-              setSite(next);
+            onDone={(id) => {
+              if (id !== siteId) setInspected(null);
+              setSiteId(id);
               setStep(1);
             }}
           />
@@ -367,11 +411,12 @@ export function SetupScreen() {
             site={site}
             onBack={() => setStep(0)}
             onDone={(result) => {
+              const name = inspected ? definition.name : suggestedName(site);
               setInspected(result);
               setDefinition(
                 result.page
-                  ? draftFromInspection(definition.name, result.page, result.path, result.signIn)
-                  : { ...emptyDefinition(definition.name), steps: [{ navigate: result.path }], preconditions: result.signIn ? ["authenticated_session"] : [] }
+                  ? draftFromInspection(name, result.page, result.path, result.signIn)
+                  : { ...emptyDefinition(name), steps: [{ navigate: result.path }], preconditions: result.signIn ? ["authenticated_session"] : [] }
               );
               setStep(2);
             }}
@@ -392,7 +437,7 @@ export function SetupScreen() {
         {step === 3 && site && created && <ReviewStep site={site} definition={definition} workflowId={created.id} onDone={() => setStep(4)} />}
         {step === 4 && created && (
           <Card>
-            <CardTitle hint="This is the same call an AI agent makes. On the demo site, try STU-001.">Try {definition.name}</CardTitle>
+            <CardTitle hint={`This is the same call an AI agent makes.${site?.kind === "local" ? " On the demo site, try STU-001." : ""}`}>Try {definition.name}</CardTitle>
             <RunForm workflowId={created.id} inputs={definition.inputs} onSuccess={() => setSucceeded(true)} />
             <div className="mt-6 flex flex-wrap gap-3 border-t border-line pt-5">
               <Button asChild variant={succeeded ? "primary" : "secondary"}>

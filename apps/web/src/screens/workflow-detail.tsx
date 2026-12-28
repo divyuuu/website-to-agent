@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { DefinitionEditor } from "../components/definition-editor.js";
+import { WaitingForApproval } from "../components/website-actions.js";
 import { DefinitionSummary } from "../components/definition-summary.js";
 import { PageHeader } from "../components/page-header.js";
 import { RunForm } from "../components/run-form.js";
@@ -107,8 +108,11 @@ function KillSwitch({ detail }: { detail: WorkflowDetail }) {
     mutationFn: ({ kind, action }: { kind: "workflows" | "connections"; action: "enable" | "disable" }) =>
       request(okSchema, `/${kind}/${kind === "workflows" ? workflow.id : workflow.connectionId}/${action}`, { body: {} }),
     onSuccess: () => setTarget(null),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["workflows"] }),
+    onSettled: async () => {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ["workflows"] }), queryClient.invalidateQueries({ queryKey: ["connections"] })]);
+    },
   });
+  const site = { disabled: "is disabled for all its workflows", pending: "is waiting for approval" }[workflow.connectionStatus] ?? "is enabled";
   const row = (kind: "workflows" | "connections", label: string, status: string) => (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="min-w-0 text-sm break-words">{label}</p>
@@ -128,7 +132,7 @@ function KillSwitch({ detail }: { detail: WorkflowDetail }) {
       <CardTitle hint="Agents lose access immediately. You can enable it again at any time.">Kill switch</CardTitle>
       <div className="grid gap-4">
         {row("workflows", `This workflow is ${workflow.status === "disabled" ? "disabled" : "enabled"}.`, workflow.status)}
-        {row("connections", `${workflow.baseUrl} is ${workflow.connectionStatus === "disabled" ? "disabled for all its workflows" : "enabled"}.`, workflow.connectionStatus)}
+        {row("connections", `${workflow.baseUrl} ${site}.`, workflow.connectionStatus)}
         {toggle.error && !target && <ErrorState error={toggle.error} />}
       </div>
       <ConfirmDialog
@@ -151,6 +155,7 @@ function Detail({ detail }: { detail: WorkflowDetail }) {
   const live = versions.find((v) => v.version === workflow.liveVersion);
   const pending = versions.find((v) => v.version === workflow.pendingVersion);
   const liveDefinition = live && workflowDefinitionSchema.safeParse(live.definition);
+  const waiting = workflow.connectionStatus === "pending";
   const blocked = workflow.status === "disabled" || workflow.connectionStatus !== "active";
   return (
     <>
@@ -175,6 +180,7 @@ function Detail({ detail }: { detail: WorkflowDetail }) {
         </span>
       </PageHeader>
       <div className="grid gap-6">
+        {waiting && <WaitingForApproval baseUrl={workflow.baseUrl} />}
         {pending && workflow.status !== "disabled" && <ReviewCard key={`review-${pending.version}`} detail={detail} version={pending} />}
         {live && (
           <Card>
@@ -189,7 +195,7 @@ function Detail({ detail }: { detail: WorkflowDetail }) {
         )}
         {liveDefinition?.success && can("operator") && (
           <Card>
-            <CardTitle hint={blocked ? "It is disabled, so it cannot run right now." : "Runs the live version, exactly as an agent would."}>Run it</CardTitle>
+            <CardTitle hint={waiting ? "It can run once the website is approved." : blocked ? "It is disabled, so it cannot run right now." : "Runs the live version, exactly as an agent would."}>Run it</CardTitle>
             {!blocked && <RunForm workflowId={workflow.id} inputs={liveDefinition.data.inputs} />}
           </Card>
         )}

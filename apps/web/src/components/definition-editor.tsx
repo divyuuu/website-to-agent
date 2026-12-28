@@ -4,6 +4,7 @@ import {
   STEP_LABELS,
   issuesOf,
   kindOf,
+  listStep,
   newStep,
   syncDefinition,
   toName,
@@ -130,9 +131,80 @@ function ExtractFields({ step, onChange }: { step: Extract<WorkflowStep, { extra
   );
 }
 
+function ListFields({ step, page, onChange }: { step: Extract<WorkflowStep, { extractList: unknown }>; page?: SiteInspection | null; onChange: (s: WorkflowStep) => void }) {
+  const { item, fields, limit } = step.extractList;
+  const entries = Object.entries(fields);
+  const found = (page?.lists ?? []).filter((l) => l.fields.length > 0);
+  const set = (next: Partial<typeof step.extractList>) => onChange({ extractList: { ...step.extractList, ...next } });
+  const setEntry = (index: number, entry: [string, string]) => set({ fields: Object.fromEntries(entries.map((e, i) => (i === index ? entry : e))) });
+  return (
+    <>
+      {found.length > 0 && (
+        <SelectField
+          label="Lists found on the page"
+          className="sm:col-span-2"
+          value={found.findIndex((l) => l.item === item)}
+          onChange={(e) => {
+            const list = found[Number(e.target.value)];
+            if (list) onChange(listStep(list));
+          }}
+        >
+          <option value={-1}>Written by hand</option>
+          {found.map((l, i) => (
+            <option key={l.item} value={i}>
+              {l.item} ({l.count} items)
+            </option>
+          ))}
+        </SelectField>
+      )}
+      <TextField label="Each item" hint="CSS selector, for example .quote" value={item} maxLength={200} onChange={(e) => set({ item: e.target.value })} />
+      <TextField label="Read at most" hint="Items, 1 to 200" type="number" min={1} max={200} value={limit || ""} onChange={(e) => set({ limit: Number(e.target.value) })} />
+      <fieldset className="grid gap-3 sm:col-span-2">
+        <legend className="mb-2 text-sm font-medium">Fields to read from each item</legend>
+        {entries.map(([name, selector], i) => (
+          <div key={i} className="flex flex-wrap items-end gap-3">
+            <div className="min-w-32 flex-1">
+              <TextField
+                label={`Field ${i + 1} name`}
+                value={name}
+                onChange={(e) => {
+                  let next = toNameWhileTyping(e.target.value);
+                  while (entries.some(([other], j) => j !== i && other === next)) next += "_2";
+                  setEntry(i, [next, selector]);
+                }}
+              />
+            </div>
+            <div className="min-w-40 flex-[2]">
+              <TextField label={`Field ${i + 1} CSS selector`} value={selector} maxLength={200} onChange={(e) => setEntry(i, [name, e.target.value])} />
+            </div>
+            <Button variant="ghost" size="icon" aria-label={`Remove field ${i + 1}`} disabled={entries.length === 1} onClick={() => set({ fields: Object.fromEntries(entries.filter((_, j) => j !== i)) })}>
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          </div>
+        ))}
+        <div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={entries.length >= 20}
+            onClick={() => {
+              let n = entries.length + 1;
+              while (`field_${n}` in fields) n++;
+              set({ fields: { ...fields, [`field_${n}`]: "" } });
+            }}
+          >
+            <Plus className="size-4" aria-hidden />
+            Add field
+          </Button>
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
 function StepFields({ step, page, onChange }: { step: WorkflowStep; page?: SiteInspection | null; onChange: (step: WorkflowStep) => void }) {
   if ("navigate" in step) {
-    return <TextField label="Page path" hint="Starts with /" value={step.navigate} maxLength={200} onChange={(e) => onChange({ navigate: e.target.value })} />;
+    return <TextField label="Page path" hint="Starts with /. For a part the agent fills in, write {name}: /tag/{tag}/" value={step.navigate} maxLength={200} onChange={(e) => onChange({ navigate: e.target.value })} />;
   }
   if ("fill" in step) {
     return (
@@ -166,6 +238,7 @@ function StepFields({ step, page, onChange }: { step: WorkflowStep; page?: SiteI
       />
     );
   }
+  if ("extractList" in step) return <ListFields step={step} page={page} onChange={onChange} />;
   return <ExtractFields step={step} onChange={onChange} />;
 }
 
@@ -181,7 +254,7 @@ function StepList({ definition, onChange, page }: EditorProps) {
   return (
     <div className="grid gap-4">
       <CheckboxField
-        label="Sign in to the website first (uses the demo site's login)"
+        label="Sign in to the website first, with the details saved for it"
         checked={definition.preconditions.includes("authenticated_session")}
         onChange={(e) => onChange({ ...definition, preconditions: e.target.checked ? ["authenticated_session"] : [] })}
       />

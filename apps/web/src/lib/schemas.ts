@@ -21,6 +21,11 @@ export const connectionSchema = z.object({
   status: z.string(),
   createdAt: z.string(),
   workflowCount: z.number(),
+  /** What kind of address it is; "not_allowed" means the server's settings changed since it was connected. */
+  kind: z.enum(["local", "internal", "public", "not_allowed"]),
+  approvedAt: z.string().nullable(),
+  signInSavedAt: z.string().nullable(),
+  signInPath: z.string().nullable(),
 });
 export type Connection = z.infer<typeof connectionSchema>;
 export const connectionsSchema = z.object({ connections: z.array(connectionSchema) });

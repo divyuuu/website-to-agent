@@ -19,7 +19,7 @@ export function DefinitionSummary({ definition, baseUrl }: { definition: unknown
         )}
         <div>
           <dt className="text-dim">Signs in first</dt>
-          <dd>{def.preconditions.includes("authenticated_session") ? "Yes, with the demo login" : "No"}</dd>
+          <dd>{def.preconditions.includes("authenticated_session") ? "Yes, with the website's saved details" : "No"}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-dim">Inputs from the agent</dt>

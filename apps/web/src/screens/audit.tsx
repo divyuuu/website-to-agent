@@ -17,6 +17,11 @@ const ACTIONS: Record<string, string> = {
   "workflow.reject": "Rejected a version",
   "workflow.disable": "Disabled a workflow",
   "workflow.enable": "Enabled a workflow",
+  "connection.create": "Connected a website",
+  "connection.approve": "Approved a website",
+  "connection.refuse": "Refused a website address",
+  "connection.sign_in_save": "Saved sign-in details",
+  "connection.sign_in_remove": "Removed sign-in details",
   "connection.disable": "Disabled a website",
   "connection.enable": "Enabled a website",
   "inspection.run": "Inspected a page",
@@ -29,6 +34,11 @@ function who(event: AuditEvent): string {
   if (event.actor.startsWith("key:")) return `Key ${event.actor.slice(4, 12)}`;
   if (event.actor.startsWith("header:")) return "Local setup";
   return event.actor === "cli" ? "Command line" : event.actor;
+}
+
+/** Refused addresses were never connected, so the log holds the address itself. */
+function what(event: AuditEvent): string | null {
+  return event.targetName ?? (event.action === "connection.refuse" ? event.target : null);
 }
 
 export function AuditScreen() {
@@ -81,7 +91,7 @@ export function AuditScreen() {
                       <Td className="text-muted sm:whitespace-nowrap">{formatDate(event.createdAt)}</Td>
                       <Td>
                         <span className="font-medium">{ACTIONS[event.action] ?? event.action}</span>
-                        {event.targetName && <span className="block break-all text-muted">{event.targetName}</span>}
+                        {what(event) && <span className="block break-all text-muted">{what(event)}</span>}
                       </Td>
                       <Td className="hidden break-all sm:table-cell">{who(event)}</Td>
                     </tr>

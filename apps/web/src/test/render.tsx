@@ -101,6 +101,24 @@ export function workflow(overrides: object = {}, versions: object[] = [version(1
   };
 }
 
+export function website(overrides: object = {}) {
+  return {
+    id: "c1",
+    baseUrl: "http://localhost:4100",
+    status: "active",
+    kind: "local",
+    createdAt: "2026-12-28 10:00:00",
+    approvedAt: "2026-12-28 10:00:00",
+    signInSavedAt: null,
+    signInPath: null,
+    workflowCount: 0,
+    ...overrides,
+  };
+}
+
+/** A public website, still waiting for an owner. */
+export const publicWebsite = (overrides: object = {}) => website({ id: "c2", baseUrl: "https://quotes.example.com", kind: "public", status: "pending", approvedAt: null, ...overrides });
+
 export function version(n: number, status: string, definition: object = {}) {
   return { version: n, status, approvedBy: null, approvedAt: null, createdAt: "2026-12-28 10:00:00", definition: { ...DEFINITION, version: n, ...definition } };
 }
