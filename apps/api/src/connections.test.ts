@@ -88,10 +88,10 @@ describe("approving websites", () => {
   });
 
   it("refuses private and disguised addresses, and audits the attempt without the password in it", async () => {
-    for (const baseUrl of ["https://169.254.169.254/latest", "http://10.0.0.5", "https://db.internal", "file:///etc/passwd", "https://bob:Hidden-Pw@example.com"]) {
+    for (const baseUrl of ["https://169.254.169.254/latest", "http://10.0.0.5", "https://db.internal", "file:///etc/passwd", "data:text/html,hello", "https://bob:Hidden-Pw@example.com"]) {
       expect((await post("/connections", { baseUrl })).statusCode, baseUrl).toBe(400);
     }
-    expect((await audits()).filter((a: string) => a === "connection.refuse")).toHaveLength(5);
+    expect((await audits()).filter((a: string) => a === "connection.refuse")).toHaveLength(6);
     expect(await list()).toEqual([]);
     const events = (await server.inject({ method: "GET", url: "/audit-events", headers: owner })).body;
     expect(events).toContain("169.254.169.254");
