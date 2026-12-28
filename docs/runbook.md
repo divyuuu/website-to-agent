@@ -8,6 +8,9 @@ Author: divyuuu
 - API and dashboard: `pnpm build` once, then `pnpm dev` (port `API_PORT`, default 3000). Health: `GET /health`, `GET /ready`.
   Dashboard: `/app`. If it answers 503 "not built yet", run `pnpm build` and restart the API.
 - MCP server: `pnpm mcp:dev` (port `MCP_PORT`, default 3001). Health: `GET /health`. Tools: `POST /mcp` with `x-mcp-key`.
+- With Docker: `docker compose up -d --build --wait` starts everything, `docker compose logs -f api mcp` shows the logs, and
+  `docker compose exec api pnpm <command>` runs any command below. On a server: [Deploy on AWS Lightsail](deploy-lightsail.md).
+- Stopping (`SIGTERM`, Ctrl+C, `docker compose stop`) finishes running requests first.
 - Fixture site (local testing only): `pnpm fixture:dev` (port `FIXTURE_PORT`, default 4100, login demo/demo123).
 - Database: one SQLite file at `DATABASE_PATH` (default `./data/app.db`). A relative path is resolved against the
   repo root, so the API, the MCP server and the scripts always open the same file. Each process logs the path at start.
@@ -17,11 +20,16 @@ Author: divyuuu
 ## Backup and restore
 
 ```sh
-cp ./data/app.db ./backups/app-$(date +%F).db
-# restore
-cp ./backups/app-<date>.db ./data/app.db
-pnpm db:migrate
+pnpm backup                               # the services can keep running
+pnpm restore ./backups/app-<date>.db      # stop the services first
 ```
+
+- `pnpm backup` writes one checked copy per day to `BACKUP_DIR` and deletes copies older than `BACKUP_KEEP_DAYS`.
+  In Docker, the `backup` service does this at the start and every 24 hours, followed by `pnpm retention`.
+- **Do not copy `app.db` by hand while the services run.** The newest data is in `app.db-wal` until SQLite moves it, so
+  the copy would miss it.
+- `pnpm restore` checks the copy before it touches anything, and keeps the replaced database next to the new one.
+- With Docker: see [Deploy on AWS Lightsail](deploy-lightsail.md#backups).
 
 Back up `ENCRYPTION_KEY` separately from the database, in your secret manager. Without it a restored database works,
 except that saved website sign-ins have to be entered again.
@@ -99,6 +107,7 @@ A disabled workflow or connection disappears from MCP `tools/list` and every cal
 ## Retention
 
 - Logs/traces: 7 days. Downloads: 24 hours or less. No traces or downloads are committed.
+- Runs that a crashed server left as "running" are closed as failed by the same command, after one hour.
 - Executions: `EXEC_RETENTION_DAYS` (default 90). Run `pnpm retention` to delete old `execution_runs`.
 - Page inspections and AI drafts: same age limit, deleted by the same command. A version keeps saying that it was drafted with AI.
 - Stored run results: redacted, at most 64 KB each, deleted together with their run. They can contain data shown on the

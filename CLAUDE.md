@@ -40,6 +40,9 @@ Apps depend on packages, never the reverse. Import packages through their entryp
 | API + dashboard at `/app` | `pnpm dev` (port `API_PORT`, default 3000; needs `pnpm build` once) |
 | Dashboard with live reload | `pnpm web:dev` (port 5173, needs the API running) |
 | MCP server | `pnpm mcp:dev` (port `MCP_PORT`, default 3001) |
+| Demo tenant with one approved tool | `pnpm seed:demo` |
+| Copy / replace the database | `pnpm backup` · `pnpm restore <file>` |
+| Docker stack | `docker compose up -d --build --wait` · check it with `bash infra/smoke-test.sh` (CI does both) |
 | Lint / types | `pnpm lint` · `pnpm typecheck` |
 | Unit + integration | `pnpm test` (Vitest; includes real Chromium runs) |
 | One test file | `pnpm vitest run path/to/file.test.ts` |
@@ -68,6 +71,8 @@ Ports 3000/4100 may already be used by the owner's own running servers. Check be
 - Tests never call a real AI provider: pass `draftProvider` to `buildServer`, or a `fetch` to `anthropicProvider`. AI output is untrusted input: `toDefinition` checks it against the inspection, and it never proposes, approves or runs anything.
 - Prompts are versioned files (`packages/ai-drafting/prompts/draft-vN.md`): add a new version instead of editing a used one.
 - Code passed to `page.evaluate` must be a source string (tsx injects `__name` helpers that break in the page).
+- Several processes share one SQLite file: open it only with `openDatabase`, and never copy it by hand (`pnpm backup`).
+- Images contain only what `.dockerignore` allows; containers run without root, on a read-only file system.
 - Migrations: new numbered file `packages/database/migrations/NNN_name.sql`, forward-only, never edit an applied one.
 - Files: kebab-case modules, colocated `*.test.ts`, Fastify routes registered via `registerXRoutes(app, db)`, temp DBs in tests via `mkdtempSync`, servers on port 0.
 - No new dependencies, public API or DB contract changes, or tooling changes without the owner's explicit approval.
