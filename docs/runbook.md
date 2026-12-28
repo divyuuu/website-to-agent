@@ -51,6 +51,28 @@ except that saved website sign-ins have to be entered again.
   `INTERNAL_SITE_ORIGINS`; this skips the private-address check for that origin only.
 - Audit actions: `connection.create`, `.approve`, `.refuse`, `.disable`, `.enable`, `.sign_in_save`, `.sign_in_remove`.
 
+## AI drafting
+
+- Off by default. To turn it on, set `MODEL_API_KEY` (an Anthropic API key made only for this) in `.env` and restart the API.
+  To turn it off, remove the key and restart: the button disappears and the endpoint answers 503 `ai_disabled`.
+- Set a spend limit for that key in the Anthropic Console. `AI_DRAFTS_PER_DAY` (default 20 per tenant) limits requests; each
+  request makes at most two model calls.
+- The default model, `claude-opus-5-6`, needs 30-day data retention on the Anthropic account. For an account with zero data
+  retention, choose a model that supports it with `MODEL_NAME`.
+- Sent to the provider: the user's sentence and names from the inspected page. Not sent: values in tables and lists,
+  passwords, keys. The README lists it in full.
+- Every request is stored in `ai_drafts`: who, the sentence (redacted), model, prompt version, tokens, estimated cost, result.
+  Cost is an estimate from list prices, and empty for models without a known price.
+  Total for the last 30 days:
+
+  ```sql
+  SELECT tenant_id, COUNT(*), SUM(input_tokens), SUM(output_tokens), SUM(cost_usd)
+  FROM ai_drafts WHERE created_at > datetime('now', '-30 days') GROUP BY tenant_id;
+  ```
+- Answers: 422 = no usable draft (the message says why), 429 `ai_quota_reached` = daily limit, 503 = the provider refused the
+  key, has a billing problem, or cannot be reached. Details are in the `ai_draft.error` log line.
+- Audit action: `workflow.draft_ai`. Versions that started from a draft say "Drafted with AI" in the review.
+
 ## Kill switch drill (tested in `hardening.test.ts` and `apps/mcp-server/src/parity.test.ts`)
 
 ```sh
@@ -69,6 +91,7 @@ A disabled workflow or connection disappears from MCP `tools/list` and every cal
 - The tool serves the highest approved version. Proposing v(n+1) keeps v(n) live until v(n+1) is approved.
 - Only one version can wait for review at a time. `GET /workflows/:id` lists every version with its status,
   approver (`approved_by`) and time.
+- Migration `007_ai_drafts.sql` added the `ai_drafts` table and a link from a version to its draft.
 - Migration `006_public_sites.sql` added website approval and encrypted sign-ins. Websites connected before it stay active.
 - Migration `005_dashboard.sql` added stored results, stored errors and the `inspections` table. Runs from before it show no result.
 - Migration `004_version_lifecycle.sql` backfilled existing rows from the old workflow status and the audit log.
@@ -77,7 +100,7 @@ A disabled workflow or connection disappears from MCP `tools/list` and every cal
 
 - Logs/traces: 7 days. Downloads: 24 hours or less. No traces or downloads are committed.
 - Executions: `EXEC_RETENTION_DAYS` (default 90). Run `pnpm retention` to delete old `execution_runs`.
-- Page inspections: same age limit, deleted by the same command.
+- Page inspections and AI drafts: same age limit, deleted by the same command. A version keeps saying that it was drafted with AI.
 - Stored run results: redacted, at most 64 KB each, deleted together with their run. They can contain data shown on the
   connected website, so lower `EXEC_RETENTION_DAYS` if that data is sensitive.
 - Audit events: retained indefinitely (append-only, no update/delete paths).
@@ -98,7 +121,8 @@ pnpm retention
 1. Leaked key: revoke it (dashboard, **API keys**), check the audit log (dashboard or `GET /audit-events?action=execution.run`) for that key, rotate.
 2. Cross-tenant suspicion: run `pnpm test` (negative isolation tests), inspect `audit_events` for key/workflow changes.
 3. Leaked website password: change it on the website, save the new one under **Websites**, and check the audit log for `connection.sign_in_save`.
-4. Unintended action: disable the workflow/connection first, then investigate the execution row + duration before re-enabling with a new approved version.
+4. Leaked `MODEL_API_KEY`: revoke it in the Anthropic Console, put a new one in `.env`, restart the API.
+5. Unintended action: disable the workflow/connection first, then investigate the execution row + duration before re-enabling with a new approved version.
 
 ## Regression rule
 

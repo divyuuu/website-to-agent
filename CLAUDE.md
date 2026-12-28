@@ -20,6 +20,7 @@ Browser/curl ─x-mcp-key─> apps/api        (Fastify REST, serves the apps/web
    packages/database (node:sqlite, migrations/*.sql, one file at DATABASE_PATH)
    packages/secrets (redaction)  packages/config (env)  packages/contracts (shared Zod)
    packages/inspection (Playwright page inventory for the dashboard and a CLI)
+   packages/ai-drafting (optional: inspection + one sentence → a draft checked against the inspection)
    packages/test-fixtures/site (demo school site, :4100, login demo/demo123)
 ```
 
@@ -64,6 +65,8 @@ Ports 3000/4100 may already be used by the owner's own running servers. Check be
 - Workflows are read-only and declarative. Each version is `proposed → approved | rejected` and immutable; the highest approved version is live, at most one is pending. Disabled resources fail closed and disappear from MCP.
 - Every browser is opened with `openGuardedSession` (`packages/workflow-engine/src/session.ts`): its only network path is the site gateway. Never call `chromium.launch` anywhere else in product code, and never loosen `site-policy.ts` for one website.
 - Tests never open real websites; use the saved pages in `packages/test-fixtures/quotes`.
+- Tests never call a real AI provider: pass `draftProvider` to `buildServer`, or a `fetch` to `anthropicProvider`. AI output is untrusted input: `toDefinition` checks it against the inspection, and it never proposes, approves or runs anything.
+- Prompts are versioned files (`packages/ai-drafting/prompts/draft-vN.md`): add a new version instead of editing a used one.
 - Code passed to `page.evaluate` must be a source string (tsx injects `__name` helpers that break in the page).
 - Migrations: new numbered file `packages/database/migrations/NNN_name.sql`, forward-only, never edit an applied one.
 - Files: kebab-case modules, colocated `*.test.ts`, Fastify routes registered via `registerXRoutes(app, db)`, temp DBs in tests via `mkdtempSync`, servers on port 0.
