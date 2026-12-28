@@ -13,6 +13,8 @@ export const meSchema = z.object({
   keyId: z.string().nullable(),
   keyName: z.string().nullable(),
   mcpUrl: z.string(),
+  /** Address of the bundled demo school site, if this installation has it. */
+  demoSite: z.string().nullable(),
   /** False when the server has no AI provider; the dashboard then hides AI drafting. */
   aiDrafting: z.boolean(),
 });

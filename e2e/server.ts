@@ -19,6 +19,7 @@ const fixturePort = Number(process.env.E2E_FIXTURE_PORT ?? "4310");
 const mcpPort = Number(process.env.E2E_MCP_PORT ?? "3311");
 const quotesPort = Number(process.env.E2E_QUOTES_PORT ?? "4311");
 process.env.NODE_ENV = "development";
+process.env.DEMO_SITE_URL = `http://127.0.0.1:${fixturePort}`;
 process.env.ENCRYPTION_KEY = randomBytes(32).toString("base64");
 
 const dir = mkdtempSync(join(tmpdir(), "w2a-e2e-"));

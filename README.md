@@ -9,9 +9,9 @@
 
 Many websites have no API, so an AI agent has to click around and guess. Website-to-Agent replaces the guessing with a fixed recipe: you describe one read-only task (for example "search for a student and read the results table"), a human approves it, and it becomes a tool that agents call through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io).
 
-> **Project status:** works end to end on your own machine, with the demo site included in this repo and with public websites you are allowed to automate. Docker packaging and a hosted demo are still [on the roadmap](#roadmap).
+> **Project status:** works end to end on your own machine, with the demo site included in this repo and with public websites you are allowed to automate. It is packaged for Docker, with a [guide for a small server](docs/deploy-lightsail.md). There is no public demo yet.
 
-![The dashboard's review step, listing exactly what a workflow will do before an owner approves it](docs/images/dashboard-review.png)
+![The whole path in the dashboard: add a website, inspect a page, check the drafted steps, approve them, run the tool, connect an agent, read the audit log](docs/images/demo.png)
 
 ## Contents
 
@@ -47,6 +47,8 @@ flowchart LR
 3. **Approve** it. Nothing runs without an owner's sign-off, and an approved version can never be edited.
 4. **Call** it. Agents see it as a normal MCP tool with typed inputs and get JSON back.
 
+![The review step, listing exactly what a workflow will do before an owner approves it](docs/images/dashboard-review.png)
+
 ## Features
 
 - **Web dashboard** at `/app`: guided setup, version comparison, run history with results, audit log, API keys and a page that connects your agent. Works on desktop and mobile.
@@ -62,6 +64,24 @@ flowchart LR
 - **Audit log, rate limits, concurrency limits and metrics** for every tenant.
 
 ## Quick start
+
+### With Docker
+
+**You need** only Docker with Compose 2.24 or newer.
+
+```sh
+git clone https://github.com/divyuuu/website-to-agent.git
+cd website-to-agent
+cp .env.example .env
+docker compose up -d --build --wait
+docker compose exec api pnpm seed:demo     # a demo tenant with one approved tool; prints your keys once
+```
+
+Open http://localhost:3000/app, sign in with the **owner** key, and run the tool `search_students` with `STU-001`. The last command also prints a ready-made line that connects Claude Code.
+
+The demo school website runs inside Docker as `http://demo-site:4100`, so your own browser cannot open it. To save sign-in details for websites, first set `ENCRYPTION_KEY` in `.env` (for example with `openssl rand -base64 32`) and start again.
+
+### With Node.js
 
 **You need** [Node.js](https://nodejs.org) 22.13 or newer and [pnpm](https://pnpm.io) 10.
 
@@ -86,7 +106,9 @@ pnpm dev:all
 | MCP server | http://localhost:3001/mcp |
 | Demo school website | http://localhost:4100 (login `demo` / `demo123`) |
 
-Then build your first tool:
+### Build your first tool
+
+With Docker, the demo website's address is `http://demo-site:4100` and it is already connected.
 
 1. Open **http://localhost:3000/app** and sign in with the key you copied.
 2. Choose **New workflow** and add the website `http://localhost:4100`.
@@ -233,6 +255,8 @@ flowchart TB
     API --> Exec
     Exec --> Engine[packages/workflow-engine]
     Engine -->|Playwright| Site[Connected website]
+    Proxy[Caddy, HTTPS on a server] -.-> API
+    Proxy -.-> MCP
     MCP --> DB[(SQLite)]
     API --> DB
     Exec --> DB
@@ -259,6 +283,7 @@ packages/
   config/  contracts/  observability/  rate-limit/  secrets/
   test-fixtures/       demo school website, saved pages of quotes.toscrape.com
 e2e/                   browser end-to-end tests
+infra/                 HTTPS proxy settings and the smoke test for the Docker stack
 docs/                  guides and runbook
 phases/                build log: scope, evidence and status of every phase
 ```
@@ -300,7 +325,12 @@ Settings come from `.env` in the repo root. Variables set in your shell take pri
 | `EXEC_RATE_LIMIT_PER_MIN` | `30` | Runs per minute, per tenant |
 | `EXEC_MAX_CONCURRENT` | `2` | Simultaneous runs, per tenant |
 | `EXEC_TIMEOUT_MS` | `30000` | Time limit for one run |
+| `BACKUP_DIR` / `BACKUP_KEEP_DAYS` | `./backups` / `14` | Where `pnpm backup` writes copies of the database, and for how many days it keeps them |
+| `DEMO_SITE_URL` | `http://localhost:4100`, in production unset | Address of the demo website, for the hints in the dashboard and `pnpm seed:demo` |
+| `MCP_INTERNAL_URL` | same as `MCP_PUBLIC_URL` | Address at which the API itself reaches the MCP server |
 | `EXEC_RETENTION_DAYS` | `90` | Age in days at which `pnpm retention` deletes old runs, inspections and AI drafts |
+
+`compose.yaml` sets the addresses, paths and production rules for Docker, so they need no change there. For a server with a domain, add `COMPOSE_PROFILES=https`, `SITE_DOMAIN`, `APP_BASE_URL` and `MCP_PUBLIC_URL`, as the [deploy guide](docs/deploy-lightsail.md) shows.
 
 ## Development
 
@@ -315,8 +345,11 @@ Settings come from `.env` in the repo root. Variables set in your shell take pri
 | `pnpm test:e2e` | Dashboard flows at desktop and mobile sizes, with accessibility and console-error checks |
 | `pnpm test:live` | Opt-in check against the real quotes.toscrape.com (not part of CI) |
 | `pnpm db:migrate` | Apply database migrations |
+| `pnpm seed:demo` | Set up a tenant with the demo website, one approved tool and three keys. Safe to repeat |
+| `pnpm backup` / `pnpm restore <file>` | Copy the database while everything runs / replace it with a copy |
+| `bash infra/smoke-test.sh` | Start the Docker stack and use it like a person and an agent would (needs Docker) |
 
-CI runs all of these checks on every pull request. To contribute, branch from `main`, add tests for your change and open a pull request.
+CI runs the checks and builds and tests the Docker stack on every pull request. To contribute, branch from `main`, add tests for your change and open a pull request.
 
 ## Roadmap
 
@@ -328,7 +361,8 @@ CI runs all of these checks on every pull request. To contribute, branch from `m
 | Web dashboard: guided setup, run history, audit log, key management, agent connection | Built |
 | Public websites with owner approval, encrypted sign-ins and network guardrails | Built |
 | AI-assisted workflow drafting, always with human approval | Built |
-| Docker packaging, hosted demo and `v1.0.0` | Planned |
+| Docker packaging, HTTPS, nightly backups, demo data and deploy guide | Built |
+| Public hosted demo and `v1.0.0` | Planned |
 
 Detailed scope and evidence for each phase are in [phases/00-overview.md](phases/00-overview.md).
 
@@ -341,12 +375,15 @@ Detailed scope and evidence for each phase are in [phases/00-overview.md](phases
 - Without AI, drafted steps are rule-based: they work well for a search form, a results table or a list, and need editing for other pages.
 - An AI draft uses one inspected page, and is available when you create a workflow, not yet for a new version of one.
 - Stored results are limited to 64 KB per run. The agent still receives the full result.
+- It runs on one server with one SQLite file. Several servers cannot share it.
 - The API and the MCP server count rate limits, and the pause between page loads, separately.
 - The MCP endpoint is tested with the official MCP SDK client and Claude Code. Claude Desktop has not been verified.
 
 ## Documentation
 
 - [Connect your agent](docs/connect-your-agent.md): client setup and troubleshooting
+- [Deploy on AWS Lightsail](docs/deploy-lightsail.md): a small server with HTTPS, backups, updates and rollback
+- [60-second demo](docs/demo-script.md): what to show and what to say
 - [Runbook](docs/runbook.md): backups, keys, kill switch, monitoring and incidents
 - [Phase log](phases/00-overview.md): what was built, when, and the evidence for it
 

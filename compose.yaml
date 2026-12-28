@@ -1,0 +1,117 @@
+# The whole stack: docker compose up -d
+#
+# Settings come from .env (see .env.example). On a server with a domain, set SITE_DOMAIN and
+# COMPOSE_PROFILES=https there; Caddy then gets a certificate. See docs/deploy-lightsail.md.
+
+name: website-to-agent
+
+x-app: &app
+  build: .
+  image: website-to-agent:local
+  restart: unless-stopped
+  init: true
+  # Finish running requests (up to EXEC_TIMEOUT_MS) before stopping.
+  stop_grace_period: 40s
+  # The process cannot change its own files, and the browser works in memory.
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-settings: &settings
+  env_file:
+    - path: .env
+      required: false
+  environment: &environment
+    # These win over .env, so the development defaults there cannot weaken a deployment.
+    NODE_ENV: production
+    ALLOW_HEADER_AUTH: "false"
+    ALLOW_LOCAL_SITES: "false"
+    API_PORT: "3000"
+    MCP_PORT: "3001"
+    DATABASE_PATH: /data/app.db
+    BACKUP_DIR: /backups
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+    MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-http://localhost:3001/mcp}
+    MCP_INTERNAL_URL: http://mcp:3001/mcp
+    DEMO_SITE_URL: http://demo-site:4100
+    INTERNAL_SITE_ORIGINS: ${INTERNAL_SITE_ORIGINS:-http://demo-site:4100}
+
+services:
+  migrate:
+    <<: [*app, *settings]
+    restart: "no"
+    command: node --import tsx packages/database/scripts/migrate.ts
+    volumes: [data:/data]
+
+  api:
+    <<: [*app, *settings]
+    depends_on: &ready
+      migrate: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [data:/data]
+    healthcheck: &health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  mcp:
+    <<: [*app, *settings]
+    depends_on: *ready
+    command: node --import tsx apps/mcp-server/src/index.ts
+    ports: ["127.0.0.1:3001:3001"]
+    volumes: [data:/data]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  # A small school website to practice on. Only the other containers can reach it.
+  demo-site:
+    <<: *app
+    command: node --import tsx packages/test-fixtures/site/src/server.ts
+    environment: { NODE_ENV: production, FIXTURE_HOST: 0.0.0.0, FIXTURE_PORT: "4100" }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+
+  # Once at the start and then every 24 hours: a checked copy of the database, and the retention rules.
+  backup:
+    <<: [*app, *settings]
+    depends_on: *ready
+    stop_grace_period: 5s
+    command: >-
+      sh -c 'while true; do
+      node --import tsx packages/database/scripts/backup.ts;
+      node --import tsx packages/database/scripts/retention.ts;
+      sleep 86400; done'
+    volumes: [data:/data, backups:/backups]
+
+  # HTTPS for one domain: /mcp goes to the MCP server, everything else to the API.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+      mcp: { condition: service_healthy }
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+    # Certificates need the public ports 80 and 443. Other ports are only useful for a local test.
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443", "${HTTPS_PORT:-443}:443/udp"]
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logging
+
+volumes:
+  data:
+  backups:
+  caddy-data:
+  caddy-config:

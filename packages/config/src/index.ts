@@ -50,17 +50,39 @@ function port(name: string, fallback: string): number {
 
 export const DEFAULT_DATABASE_PATH = "./data/app.db";
 
+function httpUrl(name: string, raw: string): string {
+  if (!URL.canParse(raw)) throw new Error(`${name} must be a URL`);
+  const url = new URL(raw);
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error(`${name} must be http or https`);
+  return url.toString();
+}
+
 /** MCP_PUBLIC_URL, or the local MCP server on MCP_PORT. */
 export function mcpPublicUrlFromEnv(): string {
-  const raw = process.env.MCP_PUBLIC_URL?.trim() || `http://localhost:${port("MCP_PORT", "3001")}/mcp`;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error("MCP_PUBLIC_URL must be a URL");
+  return httpUrl("MCP_PUBLIC_URL", process.env.MCP_PUBLIC_URL?.trim() || `http://localhost:${port("MCP_PORT", "3001")}/mcp`);
+}
+
+/** Where the API itself reaches the MCP server, if that is not the public address (containers). */
+export function mcpInternalUrlFromEnv(): string {
+  return httpUrl("MCP_INTERNAL_URL", process.env.MCP_INTERNAL_URL?.trim() || mcpPublicUrlFromEnv());
+}
+
+/** The bundled demo school site, or null when it is not part of this installation. */
+export function demoSiteUrlFromEnv(): string | null {
+  const raw = process.env.DEMO_SITE_URL?.trim() || (process.env.NODE_ENV === "production" ? "" : `http://localhost:${port("FIXTURE_PORT", "4100")}`);
+  return raw ? new URL(httpUrl("DEMO_SITE_URL", raw)).origin : null;
+}
+
+/** Finishes running requests before the process ends, for example when a container is replaced. */
+export function closeOnSignal(app: { close: () => PromiseLike<unknown> }): void {
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      app.close().then(
+        () => process.exit(0),
+        () => process.exit(1)
+      );
+    });
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("MCP_PUBLIC_URL must be http or https");
-  return url.toString();
 }
 
 export function loadConfig(): AppConfig {
@@ -70,7 +92,7 @@ export function loadConfig(): AppConfig {
     mcpPort: port("MCP_PORT", "3001"),
     mcpPublicUrl: mcpPublicUrlFromEnv(),
     databasePath: resolveFromRepoRoot(process.env.DATABASE_PATH?.trim() || DEFAULT_DATABASE_PATH),
-    appBaseUrl: required("APP_BASE_URL", "http://localhost:3000"),
+    appBaseUrl: httpUrl("APP_BASE_URL", process.env.APP_BASE_URL?.trim() || `http://localhost:${port("API_PORT", "3000")}`),
     logLevel: required("LOG_LEVEL", "info"),
   };
 }

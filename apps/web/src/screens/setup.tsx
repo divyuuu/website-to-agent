@@ -51,10 +51,10 @@ function useConnections() {
 }
 
 function WebsiteStep({ onDone }: { onDone: (id: string) => void }) {
-  const { request } = useSession();
+  const { request, me } = useSession();
   const queryClient = useQueryClient();
   const connections = useConnections();
-  const [url, setUrl] = useState("http://localhost:4100");
+  const [url, setUrl] = useState(me.demoSite ?? "");
   const [picked, setPicked] = useState("");
   const existing = useQuery(connections);
   const known = existing.data?.connections ?? [];
@@ -74,7 +74,7 @@ function WebsiteStep({ onDone }: { onDone: (id: string) => void }) {
   const chosen = active.find((c) => c.id === (picked || active[0]?.id));
   return (
     <Card>
-      <CardTitle hint="A public https website you are allowed to automate, or one on this computer.">Which website?</CardTitle>
+      <CardTitle hint="The address of a website you are allowed to automate.">Which website?</CardTitle>
       {pending.length > 0 && (
         <div className="mb-6 grid gap-4 border-b border-line pb-6">
           {pending.map((c) => (
@@ -106,7 +106,7 @@ function WebsiteStep({ onDone }: { onDone: (id: string) => void }) {
         <div className="min-w-60 flex-1">
           <TextField
             label={active.length || pending.length ? "Or add another address" : "Website address"}
-            hint="The demo school site runs at http://localhost:4100"
+            hint={me.demoSite ? `The demo school site runs at ${me.demoSite}` : "For example https://www.example.com"}
             inputMode="url"
             required
             maxLength={500}
@@ -180,7 +180,7 @@ function SignInChoice({ site, checked, onChange }: { site: Connection; checked: 
 }
 
 function PageStep({ site, onBack, onDone }: { site: Connection; onBack: () => void; onDone: (result: Inspected) => void }) {
-  const { request } = useSession();
+  const { request, me } = useSession();
   const [path, setPath] = useState("/");
   const [signIn, setSignIn] = useState(false);
   const [asked, setAsked] = useState<PageChoice>({ path: "/", signIn: false });
@@ -210,7 +210,7 @@ function PageStep({ site, onBack, onDone }: { site: Connection; onBack: () => vo
           start.mutate({ path: path.trim(), signIn });
         }}
       >
-        <TextField label="Page path" hint={site.kind === "local" ? "For the demo site, use /students" : "The part after the address, for example /products"} value={path} required maxLength={200} pattern="/.*" title="Starts with /" onChange={(e) => setPath(e.target.value)} />
+        <TextField label="Page path" hint={site.baseUrl === me.demoSite ? "For the demo site, use /students" : "The part after the address, for example /products"} value={path} required maxLength={200} pattern="/.*" title="Starts with /" onChange={(e) => setPath(e.target.value)} />
         <SignInChoice site={site} checked={signIn} onChange={setSignIn} />
         <div className="flex flex-wrap gap-3">
           <Button type="submit" variant={page ? "secondary" : "primary"} loading={running}>
@@ -290,7 +290,7 @@ function TaskStep({ site, inspected, definition, setDefinition, created, onCreat
             onBusy={setDrafting}
             onDraft={(id, drafted) => {
               // A name the user typed stays; only the starting name gives way to the AI's.
-              const next = definition.name === suggestedName(site) || definition.name === ai?.toolName ? drafted : { ...drafted, name: definition.name };
+              const next = definition.name === suggestedName(site, me.demoSite) || definition.name === ai?.toolName ? drafted : { ...drafted, name: definition.name };
               setAi({ id, toolName: drafted.name, definition: next, before: definition, previous: ai });
               setDefinition(next);
             }}
@@ -391,7 +391,7 @@ function ReviewStep({ site, definition, aiAssisted, workflowId, onDone }: { site
 }
 
 export function SetupScreen() {
-  const { can } = useSession();
+  const { can, me } = useSession();
   const [step, setStep] = useState(0);
   // The website is read from the shared list, so approving it or saving a sign-in shows here at once.
   const [siteId, setSiteId] = useState<string | null>(null);
@@ -437,7 +437,7 @@ export function SetupScreen() {
             site={site}
             onBack={() => setStep(0)}
             onDone={(result) => {
-              const name = inspected ? definition.name : suggestedName(site);
+              const name = inspected ? definition.name : suggestedName(site, me.demoSite);
               setInspected(result);
               setDefinition(
                 result.page
@@ -466,7 +466,7 @@ export function SetupScreen() {
         {step === 3 && site && created && <ReviewStep site={site} definition={definition} aiAssisted={aiAssisted} workflowId={created.id} onDone={() => setStep(4)} />}
         {step === 4 && created && (
           <Card>
-            <CardTitle hint={`This is the same call an AI agent makes.${site?.kind === "local" ? " On the demo site, try STU-001." : ""}`}>Try {definition.name}</CardTitle>
+            <CardTitle hint={`This is the same call an AI agent makes.${site && site.baseUrl === me.demoSite ? " On the demo site, try STU-001." : ""}`}>Try {definition.name}</CardTitle>
             <RunForm workflowId={created.id} inputs={definition.inputs} onSuccess={() => setSucceeded(true)} />
             <div className="mt-6 flex flex-wrap gap-3 border-t border-line pt-5">
               <Button asChild variant={succeeded ? "primary" : "secondary"}>

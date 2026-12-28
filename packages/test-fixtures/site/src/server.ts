@@ -98,7 +98,8 @@ const isMain =
 if (isMain) {
   const port = Number(process.env.FIXTURE_PORT ?? "4100");
   const app = buildFixtureServer();
-  app.listen({ port, host: "127.0.0.1" }).then(() => {
+  // Only this computer can open the demo site, except in a container network (FIXTURE_HOST=0.0.0.0).
+  app.listen({ port, host: process.env.FIXTURE_HOST ?? "127.0.0.1" }).then(() => {
     console.log(`Fixture site listening on ${port}`);
   });
 }
