@@ -98,7 +98,7 @@ Before enabling it: check the site's `robots.txt` and terms at that time and rec
 
 ## Rollback
 
-- Revert the merge commit of the PR (`git revert -m 1 <merge commit>`).
+- Revert the merge commit of the PR (`git revert -m 1 ec70d11`).
 - DB: migration `006_public_sites.sql` only adds two nullable columns and one table, which the earlier code ignores. **Before rolling back, disable every public website**: the earlier code does not know the `pending` state. It does refuse to open addresses that are not `http://localhost`.
 
 ## Human checkpoints

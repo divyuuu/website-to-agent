@@ -1,7 +1,8 @@
 # Phase 10 — AI-Assisted Workflow Drafting
 
-Status: NOT_STARTED
-Branch: feat/phase-10-ai-drafting (to create)
+Status: IN_PROGRESS
+Branch: feat/phase-10-ai-drafting
+Started: 2026-12-29
 PR: —
 Author: divyuuu
 
