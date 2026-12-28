@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the whole stack with Docker Compose and uses it the way a person and an agent would.
-# Needs only Docker and curl. It works on a separate project name and deletes that project's data at the end.
+# Needs only Docker, curl and the free ports 3000, 3001, 8080 and 8443. It works on a separate project name
+# and deletes that project's data at the end.
 #
 #   docker compose build && bash infra/smoke-test.sh
 
@@ -8,8 +9,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export COMPOSE_PROJECT_NAME=w2a-smoke COMPOSE_PROFILES=https SITE_DOMAIN=localhost
+export HTTP_PORT="${HTTP_PORT:-8080}" HTTPS_PORT="${HTTPS_PORT:-8443}" # 80 and 443 are often taken
 export ENCRYPTION_KEY="${ENCRYPTION_KEY:-$(head -c 32 /dev/urandom | base64)}"
-API=http://localhost:3000
+API=http://localhost:3000 HTTPS="https://localhost:$HTTPS_PORT"
 trap 'code=$?; [ "$code" = 0 ] || docker compose logs --no-color --tail 60; docker compose down --volumes --timeout 10 >/dev/null 2>&1; exit "$code"' EXIT
 
 step() { printf '\n== %s\n' "$1"; }
@@ -55,10 +57,10 @@ add http://mcp:3001 | expect "must use https" "other containers are refused"
 docker compose exec -T api sh -c 'id -u; touch /app/x 2>/dev/null || echo read-only; ls -a /app | grep -x .env || echo no-env' | tr '\n' ' ' | expect "1000 read-only no-env" "not root, read-only, no .env in the image"
 
 step "HTTPS on one address"
-curl -sSk --retry 10 --retry-all-errors --retry-delay 1 https://localhost/ready | expect '"ok":true' "the API answers over https"
-mcp https://localhost/mcp "$AGENT" tools/list '{}' | expect search_students "the MCP server answers over https"
-curl -sSkI https://localhost/app/ | tr 'A-Z' 'a-z' | expect "strict-transport-security" "browsers are told to stay on https"
-curl -sSI http://localhost/app/ | expect "https://localhost/app/" "http is sent to https"
+curl -sSk --retry 10 --retry-all-errors --retry-delay 1 "$HTTPS/ready" | expect '"ok":true' "the API answers over https"
+mcp "$HTTPS/mcp" "$AGENT" tools/list '{}' | expect search_students "the MCP server answers over https"
+curl -sSkI "$HTTPS/app/" | tr 'A-Z' 'a-z' | expect "strict-transport-security" "browsers are told to stay on https"
+curl -sSI "http://localhost:$HTTP_PORT/app/" | expect "https://localhost/app/" "http is sent to https"
 
 step "Backup and restore"
 backup="$(docker compose exec -T backup sh -c 'ls /backups/app-*.db | tail -n 1')"

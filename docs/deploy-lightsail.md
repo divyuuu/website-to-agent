@@ -141,6 +141,7 @@ To roll back, check out the previous version and run the last command again. Mig
 | What you see | What to do |
 |---|---|
 | The browser warns about the certificate | `docker compose logs caddy`. Usually the DNS record does not point here yet, or port 80 is closed. Caddy tries again by itself |
+| "address already in use" for port 80 or 443 | Another web server runs on this machine. `sudo ss -ltnp 'sport = :443'` shows which one. Stop it, then start again |
 | Error 502 | `docker compose ps`, then `docker compose logs api mcp` |
 | The build stops with "Killed" | Not enough memory: check with `free -h` that the swap is on |
 | Saving sign-in details answers 503 | `ENCRYPTION_KEY` is missing in `.env`. Add it, then run `docker compose up -d` |
