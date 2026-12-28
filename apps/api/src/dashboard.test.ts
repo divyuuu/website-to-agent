@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -269,6 +269,17 @@ describe("POST /mcp-check", () => {
   it("lists the tools an agent would see", async () => {
     const url = await fakeMcp(200, 'event: message\ndata: {"result":{"tools":[{"name":"search_students"}]},"jsonrpc":"2.0","id":1}\n\n');
     expect(await check(url)).toMatchObject({ connected: true, tools: ["search_students"], error: null });
+  });
+
+  it("can use an internal address, while agents and messages get the public one", async () => {
+    const url = await fakeMcp(200, '{"result":{"tools":[]}}');
+    vi.stubEnv("MCP_PUBLIC_URL", "https://mcp.example.com/mcp");
+    vi.stubEnv("MCP_INTERNAL_URL", url);
+    await server.close();
+    start();
+    expect((await post("/mcp-check")).json()).toMatchObject({ connected: true });
+    expect((await get("/me")).json().mcpUrl).toBe("https://mcp.example.com/mcp");
+    vi.unstubAllEnvs();
   });
 
   it("explains every failure without throwing", async () => {

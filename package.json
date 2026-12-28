@@ -15,6 +15,9 @@
     "build": "pnpm --filter @website-to-agent/web build",
     "inspect": "pnpm --filter @website-to-agent/inspection inspect",
     "retention": "tsx packages/database/scripts/retention.ts",
+    "backup": "tsx packages/database/scripts/backup.ts",
+    "restore": "tsx packages/database/scripts/restore.ts",
+    "seed:demo": "tsx apps/api/scripts/seed-demo.ts",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
     "lint": "eslint .",
@@ -23,6 +26,9 @@
     "db:migrate": "tsx packages/database/scripts/migrate.ts",
     "keys:create-owner": "tsx packages/auth/scripts/create-owner-key.ts",
     "test:e2e": "pnpm build && playwright test"
+  },
+  "dependencies": {
+    "tsx": "^4.19.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -35,7 +41,6 @@
     "eslint": "^9.18.0",
     "globals": "^17.13.0",
     "prettier": "^3.4.2",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",
     "vitest": "^3.0.0"

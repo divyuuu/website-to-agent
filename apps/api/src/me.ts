@@ -14,7 +14,16 @@ function parseRpcBody(text: string): unknown {
   return JSON.parse(data ? data.slice(5) : text);
 }
 
-export function registerMeRoutes(app: FastifyInstance, db: DatabaseSync, { mcpUrl, aiDrafting }: { mcpUrl: string; aiDrafting: boolean }): void {
+export interface Installation {
+  /** Address agents use. */
+  mcpUrl: string;
+  /** Address this server uses to test it. */
+  mcpCheckUrl: string;
+  demoSite: string | null;
+  aiDrafting: boolean;
+}
+
+export function registerMeRoutes(app: FastifyInstance, db: DatabaseSync, { mcpUrl, mcpCheckUrl, demoSite, aiDrafting }: Installation): void {
   /** Who am I: lets the dashboard adapt to the role of the pasted key. */
   app.get("/me", async (req) => {
     const auth = authOf(req);
@@ -23,7 +32,7 @@ export function registerMeRoutes(app: FastifyInstance, db: DatabaseSync, { mcpUr
           | { name: string }
           | undefined)
       : undefined;
-    return { ok: true, tenantId: auth.tenantId, role: auth.role, keyId: auth.keyId, keyName: key?.name ?? null, mcpUrl, aiDrafting };
+    return { ok: true, tenantId: auth.tenantId, role: auth.role, keyId: auth.keyId, keyName: key?.name ?? null, mcpUrl, demoSite, aiDrafting };
   });
 
   /**
@@ -39,7 +48,7 @@ export function registerMeRoutes(app: FastifyInstance, db: DatabaseSync, { mcpUr
     const started = Date.now();
     const unreachable = (error: string) => ({ ok: true, connected: false, error, tools: [], latencyMs: Date.now() - started });
     try {
-      const res = await fetch(mcpUrl, {
+      const res = await fetch(mcpCheckUrl, {
         method: "POST",
         headers: {
           "x-mcp-key": key.trim(),

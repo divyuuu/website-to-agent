@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import { providerFromEnv, type DraftProvider } from "@website-to-agent/ai-drafting";
-import { loadConfig, loadDotEnv, mcpPublicUrlFromEnv } from "@website-to-agent/config";
+import { closeOnSignal, demoSiteUrlFromEnv, loadConfig, loadDotEnv, mcpInternalUrlFromEnv, mcpPublicUrlFromEnv } from "@website-to-agent/config";
 import { checkConnectionConfig } from "@website-to-agent/connections";
 import {
   openDatabase,
@@ -39,13 +39,13 @@ export function buildServer(dbPath?: string, options: ServerOptions = {}) {
     service: "website-to-agent-api",
   }));
 
-  server.get("/ready", async () => ({
-    ok: true,
-  }));
-
   const path = dbPath ?? databasePathFromEnv();
   const db = openDatabase(path);
   runMigrations(db);
+  server.get("/ready", async () => {
+    db.prepare("SELECT 1").get();
+    return { ok: true };
+  });
   registerAuth(server, db);
   registerConnectionRoutes(server, db);
   registerWorkflowRoutes(server, db);
@@ -55,7 +55,12 @@ export function buildServer(dbPath?: string, options: ServerOptions = {}) {
   registerAuditRoutes(server, db);
   const draftProvider = options.draftProvider === undefined ? providerFromEnv() : options.draftProvider;
   registerDraftRoutes(server, db, draftProvider);
-  registerMeRoutes(server, db, { mcpUrl: options.mcpUrl ?? mcpPublicUrlFromEnv(), aiDrafting: draftProvider !== null });
+  registerMeRoutes(server, db, {
+    mcpUrl: options.mcpUrl ?? mcpPublicUrlFromEnv(),
+    mcpCheckUrl: options.mcpUrl ?? mcpInternalUrlFromEnv(),
+    demoSite: demoSiteUrlFromEnv(),
+    aiDrafting: draftProvider !== null,
+  });
   const inspectionsIdle = registerInspectionRoutes(server, db, options.inspections);
   registerWebRoutes(server, options.webDist ?? DEFAULT_WEB_DIST);
   server.setErrorHandler((error, req, reply) => {
@@ -88,6 +93,7 @@ if (isApiMain) {
   draftsPerDayFromEnv();
   const config = loadConfig();
   const server = buildServer(config.databasePath);
+  closeOnSignal(server);
   server.listen({ port: config.apiPort, host: "0.0.0.0" }).then(() => {
     console.log(`API listening on ${config.apiPort} (database ${config.databasePath})`);
   });
