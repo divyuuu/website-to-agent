@@ -21,6 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Settings, as in the README
+        run: cp .env.example .env
+
       - name: Build the image
         run: docker compose build
 
