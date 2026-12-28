@@ -14,12 +14,33 @@ export function databasePathFromEnv(): string {
   return resolveFromRepoRoot(process.env.DATABASE_PATH?.trim() || DEFAULT_DATABASE_PATH);
 }
 
+const BUSY_TIMEOUT_MS = 5000;
+const SQLITE_BUSY = 5;
+
+/**
+ * SQLite can answer "database is locked" at once, without the busy timeout, when several processes
+ * switch a new file to the write-ahead log at the same time. So this step has its own retry.
+ */
+function useWriteAheadLog(db: DatabaseSync): void {
+  const giveUpAt = Date.now() + BUSY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      db.exec("PRAGMA journal_mode = WAL;");
+      return;
+    } catch (err) {
+      const busy = ((err as { errcode?: number }).errcode ?? 0) % 256 === SQLITE_BUSY;
+      if (!busy || Date.now() > giveUpAt) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
+
 export function openDatabase(path: string): DatabaseSync {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   // The API, the MCP server and the scripts share this file: wait for each other instead of failing.
-  db.exec("PRAGMA busy_timeout = 5000;");
-  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
+  useWriteAheadLog(db);
   db.exec("PRAGMA foreign_keys = ON;");
   return db;
 }
