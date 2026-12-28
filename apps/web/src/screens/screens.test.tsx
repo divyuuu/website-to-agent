@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { fail, me, renderApp, run, version, workflow, type Routes } from "../test/render.js";
+import { fail, me, publicWebsite, renderApp, run, version, website, workflow, type Routes } from "../test/render.js";
 
 const text = (el: Element | null) => el?.textContent ?? "";
 
@@ -13,6 +13,13 @@ const LISTS: { name: string; path: string; route: string; extra?: Routes; empty:
     route: "GET /workflows",
     empty: [{ workflows: [] }, /No workflows yet/],
     ready: [{ workflows: [workflow().workflow] }, /search_students/],
+  },
+  {
+    name: "websites",
+    path: "/websites",
+    route: "GET /connections",
+    empty: [{ connections: [] }, /No websites yet/],
+    ready: [{ connections: [website()] }, /On this computer/],
   },
   {
     name: "run history",
@@ -296,11 +303,12 @@ describe("new workflow", () => {
     controls: [{ role: "textbox", name: "Student ID" }, { role: "button", name: "Search" }],
     tables: [{ headers: ["ID", "Name"], rowCount: 4 }],
     links: [],
+    lists: [] as object[],
     asksForSignIn: false,
   };
   const inspection = (o: object) => ({ inspection: { id: "i1", path: "/students", signedIn: true, status: "succeeded", error: null, result: page, ...o } });
   const base: Routes = {
-    "GET /connections": { connections: [{ id: "c1", baseUrl: "http://localhost:4100", status: "active", createdAt: "2026-12-28 10:00:00", workflowCount: 0 }] },
+    "GET /connections": { connections: [website()] },
     "POST /inspections": { id: "i1" },
     "GET /inspections/i1": inspection({}),
     "POST /workflows": { id: "w1" },
@@ -390,9 +398,160 @@ describe("new workflow", () => {
   });
 
   it("explains an address that is not allowed", async () => {
-    const { user } = renderApp("/setup", "owner", { "GET /connections": { connections: [] }, "POST /connections": fail(400, "baseUrl must be an http localhost URL") });
+    const { user } = renderApp("/setup", "owner", { "GET /connections": { connections: [] }, "POST /connections": fail(400, "Public websites must use https") });
     await user.click(await screen.findByRole("button", { name: "Add website" }));
-    expect(text(await screen.findByRole("alert"))).toContain("Use an address like http://localhost:4100");
+    expect(text(await screen.findByRole("alert"))).toContain("Public websites must use https");
+  });
+
+  it("does not connect the same website twice", async () => {
+    const { user, calls } = renderApp("/setup", "owner", base);
+    await screen.findByRole("button", { name: "Use this website" });
+    await user.type(screen.getByLabelText("Or add another address"), "/some/page");
+    await user.click(screen.getByRole("button", { name: "Add website" }));
+    expect(await screen.findByLabelText("Page path")).toBeTruthy();
+    expect(calls.some((c) => c.route === "POST /connections")).toBe(false);
+  });
+
+  /** A public website whose state changes the way the server changes it. */
+  function publicSite() {
+    let site: ReturnType<typeof publicWebsite> | null = null;
+    const list = { ...page, path: "/tag/love/", controls: [], tables: [], lists: [{ item: ".quote", count: 10, fields: [{ name: "text", selector: ".text", sample: "Hi" }] }] };
+    const routes: Routes = {
+      ...base,
+      "GET /connections": () => ({ connections: site ? [site] : [] }),
+      "POST /connections": () => {
+        site = publicWebsite();
+        return { id: "c2", baseUrl: "https://quotes.example.com", status: "pending" };
+      },
+      "POST /connections/c2/approve": () => {
+        site = publicWebsite({ status: "active", approvedAt: "2026-12-28 10:00:00" });
+        return { status: "active" };
+      },
+      "POST /connections/c2/sign-in": () => {
+        site = publicWebsite({ status: "active", approvedAt: "2026-12-28 10:00:00", signInSavedAt: "2026-12-28 10:00:00", signInPath: "/login" });
+        return { status: "active" };
+      },
+      "GET /inspections/i1": inspection({ result: list }),
+    };
+    return routes;
+  }
+
+  it("connects a public website: approval, sign-in, then a list workflow with a path input", async () => {
+    const { user, calls } = renderApp("/setup", "owner", publicSite());
+    const address = await screen.findByLabelText("Website address");
+    await user.clear(address);
+    await user.type(address, "https://quotes.example.com/");
+    await user.click(screen.getByRole("button", { name: "Add website" }));
+    const approve = await screen.findByRole("button", { name: "Approve website" });
+    expect(approve).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("checkbox", { name: "I am allowed to automate this website." }));
+    await user.click(approve);
+
+    // Signing in is only offered once details are saved, and saving them does not start an inspection.
+    const choice = await screen.findByRole("checkbox", { name: /Sign in first/ });
+    expect(choice).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("button", { name: "Add them" }));
+    await user.type(screen.getByLabelText("User name"), "reader");
+    await user.type(screen.getByLabelText("Password"), "pass-1234");
+    await user.click(screen.getByRole("button", { name: "Save sign-in details" }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /Sign in first/ })).toHaveProperty("disabled", false));
+    expect(calls.find((c) => c.route === "POST /connections/c2/sign-in")?.body).toEqual({ path: "/login", username: "reader", password: "pass-1234" });
+    expect(calls.some((c) => c.route === "POST /inspections")).toBe(false);
+
+    await user.type(screen.getByLabelText("Page path"), "tag/love/");
+    await user.click(screen.getByRole("button", { name: "Inspect page" }));
+    expect(await screen.findByText(".quote (10 items with text)")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByLabelText("Tool name")).toHaveProperty("value", "read_quotes");
+    const path = screen.getByLabelText("Page path");
+    await user.clear(path);
+    await user.type(path, "/tag/{{tag}/");
+    await user.click(screen.getByRole("button", { name: "Send for review" }));
+    await screen.findByText(/Read text from every “.quote”/);
+    const proposed = calls.find((c) => c.route.endsWith("/propose"))?.body as { definition: { inputs: object; steps: unknown[] } };
+    expect(proposed.definition.inputs).toEqual({ tag: { type: "string", required: true, maxLength: 40 } });
+    expect(proposed.definition.steps).toEqual([{ navigate: "/tag/{tag}/" }, { extractList: { item: ".quote", fields: { text: ".text" }, limit: 50 } }]);
+  });
+
+  it("tells an operator that a public website needs an owner", async () => {
+    const { user } = renderApp("/setup", "operator", publicSite());
+    await user.click(await screen.findByRole("button", { name: "Add website" }));
+    expect(await screen.findByText(/is waiting for approval/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve website" })).toBeNull();
+    expect(screen.queryByLabelText("Page path")).toBeNull();
+  });
+
+  it("edits a list step by hand", async () => {
+    const { user, calls } = await toTask("owner", { "GET /inspections/i1": inspection({ result: { ...page, tables: [], lists: [{ item: ".card", count: 3, fields: [{ name: "title", selector: "h2", sample: "A" }] }] } }) });
+    await user.click(screen.getByRole("button", { name: "Add field" }));
+    await user.click(screen.getByRole("button", { name: "Send for review" }));
+    expect(text(screen.getByRole("alert"))).toContain("give every field a name and a CSS selector");
+    const name = screen.getByLabelText("Field 2 name");
+    await user.clear(name);
+    await user.type(name, "title");
+    await user.type(screen.getByLabelText("Field 2 CSS selector"), ".price");
+    await user.click(screen.getByRole("button", { name: "Send for review" }));
+    await screen.findByRole("button", { name: "Approve version 1" });
+    const proposed = calls.find((c) => c.route.endsWith("/propose"))?.body as { definition: { output: object; steps: object[] } };
+    expect(proposed.definition.steps.at(-1)).toEqual({ extractList: { item: ".card", fields: { title: "h2", title_2: ".price" }, limit: 50 } });
+    expect(proposed.definition.output).toEqual({ type: "object", fields: ["title", "title_2"] });
+  });
+});
+
+describe("websites", () => {
+  const OK = { status: "active" };
+  it("lets an owner disable, enable and forget sign-in details", async () => {
+    let site = website({ signInSavedAt: "2026-12-28 10:00:00", signInPath: "/login" });
+    const { user, calls } = renderApp("/websites", "owner", {
+      "GET /connections": () => ({ connections: [site] }),
+      "POST /connections/c1/sign-in/remove": () => ((site = website()), OK),
+      "POST /connections/c1/disable": () => ((site = website({ status: "disabled" })), OK),
+      "POST /connections/c1/enable": () => ((site = website()), OK),
+    });
+    expect(await screen.findByText(/form at \/login/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove sign-in details" }));
+    await user.click(screen.getByRole("button", { name: "Remove details" }));
+    expect(await screen.findByText(/The demo login is used/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Disable website" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Disable" }));
+    await user.click(await screen.findByRole("button", { name: "Enable website" }));
+    expect(await screen.findByRole("button", { name: "Disable website" })).toBeTruthy();
+    expect(calls.filter((c) => c.route.startsWith("POST")).map((c) => c.route.split("c1/")[1])).toEqual(["sign-in/remove", "disable", "enable"]);
+  });
+
+  it("explains why sign-in details could not be saved, and forgets what was typed", async () => {
+    const { user } = renderApp("/websites", "owner", {
+      "GET /connections": { connections: [publicWebsite({ status: "active" })] },
+      "POST /connections/c2/sign-in": fail(503, "set ENCRYPTION_KEY to save sign-in details"),
+    });
+    await user.click(await screen.findByRole("button", { name: "Add sign-in details" }));
+    await user.type(screen.getByLabelText("User name"), "reader");
+    await user.type(screen.getByLabelText("Password"), "pass-1234");
+    await user.click(screen.getByRole("button", { name: "Save sign-in details" }));
+    expect(text(await screen.findByRole("alert"))).toContain("set ENCRYPTION_KEY");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Add sign-in details" }));
+    expect(screen.getByLabelText("Password")).toHaveProperty("value", "");
+  });
+
+  it("shows the state to other roles without any buttons", async () => {
+    renderApp("/websites", "operator", { "GET /connections": { connections: [publicWebsite(), website({ id: "c3", kind: "not_allowed", baseUrl: "http://localhost:9" })] } });
+    expect(await screen.findByText("Waiting for approval")).toBeTruthy();
+    expect(screen.getByText(/No longer allowed/)).toBeTruthy();
+    for (const name of [/Approve/, /Disable/, /sign-in details/]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("a workflow on an unapproved website cannot run and says why", async () => {
+    renderApp("/workflows/w1", "owner", { "GET /workflows/w1": workflow({ connectionStatus: "pending", baseUrl: "https://quotes.example.com" }) });
+    expect((await screen.findByRole("link", { name: "Websites page" })).getAttribute("href")).toBe("/websites");
+    expect(screen.getByText("It can run once the website is approved.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run workflow" })).toBeNull();
+  });
+
+  it("the audit log shows which address was refused", async () => {
+    const event = { id: "e1", actor: "key:k1", action: "connection.refuse", target: "intranet.corp", createdAt: "2026-12-28 10:00:00", actorName: "laptop", targetName: null };
+    renderApp("/audit", "owner", { "GET /audit-events": { events: [event], nextBefore: null } });
+    expect(await screen.findByText("intranet.corp")).toBeTruthy();
   });
 });
 

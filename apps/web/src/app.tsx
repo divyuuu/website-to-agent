@@ -12,6 +12,7 @@ import { KeysScreen } from "./screens/keys.js";
 import { RunDetailScreen, RunsScreen } from "./screens/runs.js";
 import { SetupScreen } from "./screens/setup.js";
 import { SignInScreen } from "./screens/sign-in.js";
+import { WebsitesScreen } from "./screens/websites.js";
 import { ProposeVersionScreen, WorkflowDetailScreen } from "./screens/workflow-detail.js";
 import { WorkflowsScreen } from "./screens/workflows.js";
 
@@ -49,6 +50,7 @@ export function App({ client }: { client?: QueryClient }) {
             <Route path="workflows" element={<WorkflowsScreen />} />
             <Route path="workflows/:id" element={<WorkflowDetailScreen />} />
             <Route path="workflows/:id/propose" element={<ProposeVersionScreen />} />
+            <Route path="websites" element={<WebsitesScreen />} />
             <Route path="runs" element={<RunsScreen />} />
             <Route path="runs/:id" element={<RunDetailScreen />} />
             <Route path="connect" element={<ConnectScreen />} />

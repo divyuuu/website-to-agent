@@ -16,6 +16,7 @@ const FRIENDLY: Record<string, string> = {
   unauthorized: "Your API key was not accepted. Sign in again.",
   forbidden: "Your key's role does not allow this.",
   rate_limited: "Too many runs at once. Wait a moment and try again.",
+  connection_pending: "This website is waiting for an owner's approval.",
   connection_disabled: "This website is disabled. An owner can enable it again.",
   workflow_disabled: "This workflow is disabled. An owner can enable it again.",
   needs_approval: "No version of this workflow is approved yet.",

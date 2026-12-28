@@ -11,7 +11,8 @@
     "./schema.js": "./src/schema.ts",
     "./approval.js": "./src/approval.ts",
     "./runner.js": "./src/runner.ts",
-    "./session.js": "./src/session.ts"
+    "./session.js": "./src/session.ts",
+    "./site-policy.js": "./src/site-policy.ts"
   },
   "dependencies": {
     "playwright": "^1.49.1",

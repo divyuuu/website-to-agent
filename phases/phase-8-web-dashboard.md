@@ -103,5 +103,5 @@ New dependencies to approve: `react`, `react-dom`, `react-router`, `@tanstack/re
 
 ## Rollback
 
-- Revert the merge commit of the PR: `git revert -m 1 <merge sha>`. This also brings `/admin` back.
+- Revert the merge commit of the PR: `git revert -m 1 eeecae07704dc01b43966e3d2724bdb6405df8be`. This also brings `/admin` back.
 - DB: migration `005_dashboard.sql` only adds two nullable columns and one table. The earlier code ignores them, so no database step is needed.

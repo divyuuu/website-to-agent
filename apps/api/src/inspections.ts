@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { EncryptionUnavailable, signInFor, SignInMissing } from "@website-to-agent/connections";
 import { inspectSite, siteInspectionSchema, type InspectSiteOptions, type SiteInspection } from "@website-to-agent/inspection";
 import { logEvent } from "@website-to-agent/observability";
 import { limiterFromEnv, type TenantLimiter } from "@website-to-agent/rate-limit";
 import { redactError } from "@website-to-agent/secrets";
 import { pathSchema } from "@website-to-agent/workflow-engine";
+import type { SignIn } from "@website-to-agent/workflow-engine/session.js";
 import { actor, authOf, idParams, parse, requireRole } from "./http.js";
 
 const createBody = z
@@ -72,7 +74,17 @@ export function registerInspectionRoutes(
       .prepare("SELECT base_url AS baseUrl, status FROM website_connections WHERE id = ? AND tenant_id = ?")
       .get(body.connectionId, tenantId) as { baseUrl: string; status: string } | undefined;
     if (!conn) return reply.code(404).send({ ok: false, error: "connection not found" });
+    if (conn.status === "pending") return reply.code(409).send({ ok: false, error: "connection_pending" });
     if (conn.status !== "active") return reply.code(409).send({ ok: false, error: "connection_disabled" });
+    let signIn: SignIn | false = false;
+    if (body.signIn) {
+      try {
+        signIn = signInFor(db, tenantId, body.connectionId, conn.baseUrl);
+      } catch (err) {
+        if (err instanceof SignInMissing || err instanceof EncryptionUnavailable) return reply.code(409).send({ ok: false, error: err.message });
+        throw err;
+      }
+    }
 
     const limitKey = `inspect:${tenantId}`;
     const gate = limiter.begin(limitKey);
@@ -92,7 +104,7 @@ export function registerInspectionRoutes(
       limiter.end(limitKey);
       throw err;
     }
-    const job = run(id, tenantId, limitKey, { baseUrl: conn.baseUrl, path: body.path, signIn: body.signIn })
+    const job = run(id, tenantId, limitKey, { baseUrl: conn.baseUrl, path: body.path, signIn })
       .catch((err: unknown) => logEvent("inspection.error", { tenantId, error: redactError(err) }))
       .finally(() => running.delete(job));
     running.add(job);

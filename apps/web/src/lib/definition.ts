@@ -1,14 +1,15 @@
 import type { z } from "zod";
 import {
+  pathInputs,
   workflowDefinitionSchema,
   type WorkflowDefinition,
   type WorkflowStep,
 } from "@website-to-agent/workflow-engine/schema.js";
-import type { SiteInspection } from "./schemas.js";
+import type { Connection, SiteInspection } from "./schemas.js";
 
 export { workflowDefinitionSchema, type WorkflowDefinition, type WorkflowStep };
 
-export type StepKind = "navigate" | "fill" | "select" | "click" | "waitFor" | "assert" | "extract";
+export type StepKind = "navigate" | "fill" | "select" | "click" | "waitFor" | "assert" | "extract" | "extractList";
 
 export const STEP_LABELS: Record<StepKind, string> = {
   navigate: "Open a page",
@@ -18,6 +19,7 @@ export const STEP_LABELS: Record<StepKind, string> = {
   waitFor: "Wait for something",
   assert: "Check something is shown",
   extract: "Read the results table",
+  extractList: "Read a list of items",
 };
 
 export function kindOf(step: WorkflowStep): StepKind {
@@ -34,9 +36,34 @@ export function toName(text: string, fallback = "value"): string {
   return name || fallback;
 }
 
+/** A starting name for the first tool on a website: "https://quotes.example.com" → "read_quotes". */
+export function suggestedName(website: Pick<Connection, "baseUrl" | "kind">): string {
+  if (website.kind === "local") return "search_students";
+  const host = new URL(website.baseUrl).hostname.replace(/^www\./, "");
+  return `read_${toName(host.split(".")[0], "website")}`;
+}
+
 /** Same rules while typing: keeps a trailing underscore, so "student_id" can be typed. */
 export function toNameWhileTyping(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^[^a-z]+/, "").slice(0, 60);
+}
+
+/** One valid, distinct name per text, in order. */
+function distinctNames(texts: string[], fallback: string): string[] {
+  const names: string[] = [];
+  for (const text of texts) {
+    const base = toName(text, fallback);
+    let name = base;
+    for (let n = 2; names.includes(name); n++) name = `${base}_${n}`;
+    names.push(name);
+  }
+  return names;
+}
+
+/** Reads a list the inspection found, with the parts it suggested. */
+export function listStep(list: SiteInspection["lists"][number]): WorkflowStep {
+  const names = distinctNames(list.fields.map((f) => f.name), "field");
+  return { extractList: { item: list.item, fields: Object.fromEntries(names.map((name, i) => [name, list.fields[i].selector])), limit: 50 } };
 }
 
 export function newStep(kind: StepKind): WorkflowStep {
@@ -55,6 +82,8 @@ export function newStep(kind: StepKind): WorkflowStep {
       return { assert: { locator: { role: "heading", name: "" } } };
     case "extract":
       return { extract: { fields: ["value"], columns: { value: "" } } };
+    case "extractList":
+      return { extractList: { item: "", fields: { value: "" }, limit: 50 } };
   }
 }
 
@@ -68,7 +97,12 @@ export function syncDefinition(def: WorkflowDefinition): WorkflowDefinition {
       const name = ref.replace("inputs.", "");
       inputs[name] = def.inputs[name] ?? { type: "string", required: true, maxLength: 40 };
     }
+    if ("navigate" in step) {
+      // A page address cannot have a gap, so its inputs are always required.
+      for (const name of pathInputs(step.navigate)) inputs[name] = { ...(def.inputs[name] ?? { type: "string", maxLength: 40 }), required: true };
+    }
     if ("extract" in step) fields = step.extract.fields;
+    if ("extractList" in step) fields = Object.keys(step.extractList.fields);
   }
   return { ...def, inputs, output: { type: "object", fields: fields.length ? fields : def.output.fields } };
 }
@@ -85,7 +119,7 @@ export function emptyDefinition(name: string, version = 1): WorkflowDefinition {
   };
 }
 
-/** A first draft from what the inspection found: open, fill, search, check, read the table. */
+/** A first draft from what the inspection found: open, fill, search, check, read the table or list. */
 export function draftFromInspection(name: string, page: SiteInspection, path: string, signIn: boolean): WorkflowDefinition {
   const pick = (role: string) => page.controls.filter((c) => c.role === role);
   const field = pick("textbox")[0];
@@ -97,14 +131,11 @@ export function draftFromInspection(name: string, page: SiteInspection, path: st
   if (field && button) steps.push({ click: { locator: button } });
   if (heading) steps.push({ assert: { locator: heading } });
   if (headers.length) {
-    const columns: Record<string, string> = {};
-    for (const header of headers) {
-      const base = toName(header, "column");
-      let unique = base;
-      for (let n = 2; unique in columns; n++) unique = `${base}_${n}`;
-      columns[unique] = header;
-    }
-    steps.push({ extract: { fields: Object.keys(columns), columns } });
+    const fields = distinctNames(headers, "column");
+    steps.push({ extract: { fields, columns: Object.fromEntries(fields.map((f, i) => [f, headers[i]])) } });
+  } else {
+    const list = page.lists.find((l) => l.fields.length > 0);
+    if (list) steps.push(listStep(list));
   }
   return syncDefinition({ ...emptyDefinition(name), preconditions: signIn ? ["authenticated_session"] : [], steps });
 }
@@ -119,7 +150,17 @@ export function describeStep(step: WorkflowStep): string {
     return step.waitFor.locator ? `Wait for “${step.waitFor.locator.name}”` : `Wait ${step.waitFor.timeoutMs} ms`;
   }
   if ("assert" in step) return `Check that “${step.assert.locator.name}” is shown`;
+  if ("extractList" in step) {
+    const { item, fields, limit } = step.extractList;
+    return `Read ${Object.keys(fields).join(", ")} from every “${item}” on the page (at most ${limit})`;
+  }
   return `Read ${step.extract.fields.join(", ")} from the results table`;
+}
+
+function listIssue(path: (string | number)[], message: string): string {
+  if (path.includes("item")) return "say which items to read, for example .quote";
+  if (path.includes("limit")) return "read between 1 and 200 items";
+  return path.length > 2 ? "give every field a name and a CSS selector" : message;
 }
 
 /** Problems in words, e.g. "Step 2: fill in the element name". */
@@ -135,11 +176,13 @@ export function issuesOf(def: unknown): string[] {
     });
   const depth = (e: z.ZodError) => Math.max(...e.issues.map((i) => (i.code === "unrecognized_keys" ? 0 : i.path.length)));
   // An unnamed input is already reported on its step.
-  const issues = flat(parsed.error.issues).filter((i) => !i.message.endsWith("unknown input: "));
+  const all = flat(parsed.error.issues).filter((i) => !i.message.endsWith("unknown input: "));
+  // Output fields are derived from the steps, so their problems are reported there.
+  const issues = all.some((i) => i.path[0] === "steps") ? all.filter((i) => i.path[0] !== "output") : all;
   const texts = issues.map((i) => {
     const [head, index, ...rest] = i.path;
     if (head === "steps" && typeof index === "number") {
-      const what = rest.includes("locator") ? "choose or type the element name" : rest.includes("columns") ? "fill in every column header" : rest.includes("valueFrom") ? "give the input a name" : i.message;
+      const what = rest.includes("extractList") ? listIssue(rest, i.message) : rest.includes("locator") ? "choose or type the element name" : rest.includes("columns") ? "fill in every column header" : rest.includes("valueFrom") ? "give the input a name" : i.message;
       return `Step ${index + 1}: ${what}`;
     }
     if (head === "name") return "Name: use lowercase letters, numbers and _, starting with a letter";

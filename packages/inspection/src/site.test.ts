@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -60,6 +61,31 @@ describe("inspectSite", () => {
     expect(page.links).toEqual([{ text: "Next", path: "/next" }]);
   }, 30_000);
 
+  it("finds the repeated items on the saved public page and suggests what to read", async () => {
+    const saved = readFileSync(new URL("../../test-fixtures/quotes/tag-love.html", import.meta.url), "utf8");
+    const page = await inspectSite({ baseUrl: "https://quotes.toscrape.com", path: "/tag/love/", intervalMs: 0, respond: () => ({ body: saved }) });
+    expect(page.lists[0]).toEqual({
+      item: ".quote",
+      count: 3,
+      fields: [
+        { name: "text", selector: '[itemprop="text"]', sample: expect.stringContaining("Love does not begin and end") },
+        { name: "author", selector: '[itemprop="author"]', sample: "James Baldwin" },
+        { name: "tag", selector: ".tag", sample: "love" },
+      ],
+    });
+    expect(page.tables).toEqual([]);
+  }, 30_000);
+
+  it("signs in with the given details and never returns the password", async () => {
+    const url = await site((req, res) => {
+      res.setHeader("content-type", "text/html");
+      if (req.method === "POST") return void res.end("<h1>Your password hunter2-long is safe</h1>");
+      return void res.end(req.url === "/login" ? '<form method="post"><input name="u"><input type="password" name="p"><button>Go</button></form>' : "<h1>Token hunter2-long</h1>");
+    });
+    const page = await inspectSite({ baseUrl: url, path: "/home", signIn: { path: "/login", username: "me", password: "hunter2-long" } });
+    expect(page.controls).toEqual([{ role: "heading", name: "Token [redacted]" }]);
+  }, 30_000);
+
   it("blocks redirects off the site, bad paths, error pages, slow pages and unreachable sites", async () => {
     let hits = 0;
     const evil = await site((_req, res) => { hits++; res.end("evil"); });
@@ -72,7 +98,7 @@ describe("inspectSite", () => {
       inspectSite({ baseUrl: slow, path: "/", timeoutMs: 2500 }),
       inspectSite({ baseUrl: "http://127.0.0.1:9", path: "/" }),
       inspectSite({ baseUrl, path: "//evil.example" }),
-      inspectSite({ baseUrl: "https://example.com", path: "/" }),
+      inspectSite({ baseUrl: "http://example.com", path: "/" }),
     ]);
     const messages = results.map((r) => (r.status === "rejected" ? String(r.reason) : "resolved"));
     expect(messages[0]).toContain("blocked off-origin navigation");
@@ -81,6 +107,6 @@ describe("inspectSite", () => {
     expect(messages[2]).toContain("too long");
     expect(messages[3]).toContain("could not reach");
     expect(messages[4]).not.toBe("resolved");
-    expect(messages[5]).toContain("Only http localhost");
+    expect(messages[5]).toContain("must use https");
   }, 40_000);
 });

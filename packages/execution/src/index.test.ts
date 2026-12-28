@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { saveSignIn } from "@website-to-agent/connections";
 import { openDatabase, runMigrations } from "@website-to-agent/database";
 import { TenantLimiter } from "@website-to-agent/rate-limit";
 import type { ExecutionResult, RunOptions } from "@website-to-agent/workflow-engine/runner.js";
@@ -112,7 +113,31 @@ describe("execution service guards", () => {
       code: "connection_disabled",
       httpStatus: 409,
     });
+    db.prepare("UPDATE website_connections SET status = 'pending'").run();
+    expect(await service.execute({ caller: operator, target: { toolName: "search_students" }, inputs: ok, channel: "mcp" })).toMatchObject({
+      code: "connection_pending",
+      httpStatus: 409,
+    });
     expect(calls).toHaveLength(0);
+  });
+
+  it("opens saved sign-in details only for workflows that sign in, and audits runs that lack them", async () => {
+    seed();
+    const go = () => service.execute({ caller: operator, target: { workflowId: "w1" }, inputs: ok, channel: "api" });
+    await go();
+    expect(calls[0].signIn).toBeNull();
+    db.prepare("UPDATE workflow_versions SET definition = ?").run(JSON.stringify({ ...definition, preconditions: ["authenticated_session"] }));
+    await go();
+    expect(calls[1].signIn).toMatchObject({ username: "demo" });
+    db.prepare("UPDATE website_connections SET base_url = 'https://quotes.toscrape.com'").run();
+    expect(await go()).toMatchObject({ kind: "ran", status: "blocked_for_auth", error: expect.stringContaining("needs sign-in details") });
+    vi.stubEnv("ENCRYPTION_KEY", Buffer.alloc(32, 5).toString("base64"));
+    saveSignIn(db, "t_a", "c1", { path: "/login", username: "u", password: "p" }, "key:owner");
+    await go();
+    expect(calls[2].signIn).toEqual({ path: "/login", username: "u", password: "p" });
+    vi.unstubAllEnvs();
+    expect(rows("SELECT status FROM execution_runs")).toHaveLength(4);
+    expect(rows("SELECT id FROM audit_events WHERE action = 'execution.run'")).toHaveLength(4);
   });
 
   it("validates inputs against the approved definition", async () => {

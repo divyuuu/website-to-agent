@@ -25,6 +25,7 @@ const STATUS_LABELS: Record<string, string> = {
   timed_out: "Timed out",
   blocked_for_auth: "Sign-in failed",
   proposed: "Waiting for review",
+  pending: "Waiting for approval",
 };
 
 export function statusLabel(status: string): string {

@@ -6,6 +6,7 @@ const TONES: Record<string, string> = {
   succeeded: "border-ok/40 text-ok",
   active: "border-ok/40 text-ok",
   proposed: "border-warn/40 text-warn",
+  pending: "border-warn/40 text-warn",
   running: "border-link/40 text-link",
   timed_out: "border-warn/40 text-warn",
   rejected: "border-bad/40 text-bad",

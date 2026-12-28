@@ -11,6 +11,7 @@ Author: divyuuu
 - Fixture site (local testing only): `pnpm fixture:dev` (port `FIXTURE_PORT`, default 4100, login demo/demo123).
 - Database: one SQLite file at `DATABASE_PATH` (default `./data/app.db`). A relative path is resolved against the
   repo root, so the API, the MCP server and the scripts always open the same file. Each process logs the path at start.
+- First setup: `pnpm env:init` creates `.env` with a new `ENCRYPTION_KEY`. It never changes a key that is already there.
 - Configuration: `.env` at the repo root is loaded by every entrypoint; shell variables win.
 
 ## Backup and restore
@@ -22,6 +23,9 @@ cp ./backups/app-<date>.db ./data/app.db
 pnpm db:migrate
 ```
 
+Back up `ENCRYPTION_KEY` separately from the database, in your secret manager. Without it a restored database works,
+except that saved website sign-ins have to be entered again.
+
 `*.db` files are never committed. Only `packages/database/migrations/*.sql` are versioned.
 
 ## Credentials
@@ -32,6 +36,20 @@ pnpm db:migrate
 - Revoked or unknown keys get 401 on both API and MCP.
 - `x-tenant-id` header bootstrap: only when `NODE_ENV=development` (or `ALLOW_HEADER_AUTH=true`), and never for a
   tenant that has an active owner key. Keep `NODE_ENV=production` (or `ALLOW_HEADER_AUTH=false`) on any shared host.
+
+## Websites and their sign-ins
+
+- Public websites start as `pending`. Nothing opens them until an owner approves them (dashboard, **Websites**). Before
+  approving, read the website's terms and `robots.txt`: approving states that you may automate it.
+- Sign-in details are write-only. To change them, save new ones; there is no way to read them back.
+- Use an account made for this purpose, with as few rights as the website allows.
+- Changing `ENCRYPTION_KEY` makes saved details unreadable. Runs that need them fail until an owner saves them again.
+- A run with status `blocked_for_auth` means the website refused the details, or none are saved.
+- Page loads on one public website are at least `SITE_REQUEST_INTERVAL_MS` apart (default 1 second), counted
+  separately in the API and in the MCP server.
+- In production, websites on the server itself are refused. To allow one internal website, list its exact origin in
+  `INTERNAL_SITE_ORIGINS`; this skips the private-address check for that origin only.
+- Audit actions: `connection.create`, `.approve`, `.refuse`, `.disable`, `.enable`, `.sign_in_save`, `.sign_in_remove`.
 
 ## Kill switch drill (tested in `hardening.test.ts` and `apps/mcp-server/src/parity.test.ts`)
 
@@ -51,6 +69,7 @@ A disabled workflow or connection disappears from MCP `tools/list` and every cal
 - The tool serves the highest approved version. Proposing v(n+1) keeps v(n) live until v(n+1) is approved.
 - Only one version can wait for review at a time. `GET /workflows/:id` lists every version with its status,
   approver (`approved_by`) and time.
+- Migration `006_public_sites.sql` added website approval and encrypted sign-ins. Websites connected before it stay active.
 - Migration `005_dashboard.sql` added stored results, stored errors and the `inspections` table. Runs from before it show no result.
 - Migration `004_version_lifecycle.sql` backfilled existing rows from the old workflow status and the audit log.
 
@@ -78,7 +97,8 @@ pnpm retention
 
 1. Leaked key: revoke it (dashboard, **API keys**), check the audit log (dashboard or `GET /audit-events?action=execution.run`) for that key, rotate.
 2. Cross-tenant suspicion: run `pnpm test` (negative isolation tests), inspect `audit_events` for key/workflow changes.
-3. Unintended action: disable the workflow/connection first, then investigate the execution row + duration before re-enabling with a new approved version.
+3. Leaked website password: change it on the website, save the new one under **Websites**, and check the audit log for `connection.sign_in_save`.
+4. Unintended action: disable the workflow/connection first, then investigate the execution row + duration before re-enabling with a new approved version.
 
 ## Regression rule
 

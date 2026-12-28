@@ -1,11 +1,13 @@
 import Fastify from "fastify";
 import { loadConfig, loadDotEnv, mcpPublicUrlFromEnv } from "@website-to-agent/config";
+import { checkConnectionConfig } from "@website-to-agent/connections";
 import {
   openDatabase,
   runMigrations,
   databasePathFromEnv,
 } from "@website-to-agent/database";
 import { registerAuth } from "./http.js";
+import { registerConnectionRoutes } from "./connections.js";
 import { registerWorkflowRoutes } from "./workflows.js";
 import { registerExecutionRoutes } from "./executions.js";
 import { registerKeyRoutes } from "./keys.js";
@@ -41,6 +43,7 @@ export function buildServer(dbPath?: string, options: ServerOptions = {}) {
   const db = openDatabase(path);
   runMigrations(db);
   registerAuth(server, db);
+  registerConnectionRoutes(server, db);
   registerWorkflowRoutes(server, db);
   registerExecutionRoutes(server, db);
   registerKeyRoutes(server, db);
@@ -73,6 +76,7 @@ const isApiMain =
 
 if (isApiMain) {
   loadDotEnv();
+  checkConnectionConfig();
   const config = loadConfig();
   const server = buildServer(config.databasePath);
   server.listen({ port: config.apiPort, host: "0.0.0.0" }).then(() => {

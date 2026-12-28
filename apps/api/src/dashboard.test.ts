@@ -18,7 +18,7 @@ const PAGE: SiteInspection = {
   controls: [{ role: "textbox", name: "Student ID" }],
   tables: [{ headers: ["ID"], rowCount: 1 }],
   links: [],
-  asksForSignIn: false,
+  lists: [], asksForSignIn: false,
 };
 
 let dir: string;

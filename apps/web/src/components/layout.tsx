@@ -1,4 +1,4 @@
-import { History, KeyRound, LogOut, Menu, Plug, ScrollText, WandSparkles, Workflow, X } from "lucide-react";
+import { Globe, History, KeyRound, LogOut, Menu, Plug, ScrollText, WandSparkles, Workflow, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import type { Role } from "../lib/schemas.js";
@@ -9,6 +9,7 @@ import { Button } from "./ui/button.js";
 const NAV: { to: string; label: string; icon: typeof Menu; role: Role }[] = [
   { to: "/setup", label: "New workflow", icon: WandSparkles, role: "operator" },
   { to: "/workflows", label: "Workflows", icon: Workflow, role: "viewer" },
+  { to: "/websites", label: "Websites", icon: Globe, role: "viewer" },
   { to: "/runs", label: "Run history", icon: History, role: "viewer" },
   { to: "/connect", label: "Connect an agent", icon: Plug, role: "viewer" },
   { to: "/keys", label: "API keys", icon: KeyRound, role: "owner" },
