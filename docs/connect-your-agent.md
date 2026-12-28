@@ -10,6 +10,7 @@ Every request needs an API key in the `x-mcp-key` header. The key decides the te
 
 ```sh
 pnpm install
+pnpm env:init                             # creates .env
 pnpm db:migrate
 pnpm keys:create-owner --tenant my-team   # prints your owner key once
 pnpm dev:all                              # dashboard + API :3000, MCP :3001, demo site :4100
@@ -58,7 +59,8 @@ not been verified for this project yet.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `401 unauthorized` | Missing, mistyped or revoked key | Create a new key, check the header name is `x-mcp-key` |
-| `tools/list` is empty | No approved version, or the workflow/connection is disabled | Approve or re-enable it on the workflow's page in the dashboard |
+| `tools/list` is empty | No approved version, the website is not approved, or one of them is disabled | Approve or enable it on the workflow's page or the **Websites** page |
+| Call returns `blocked_for_auth` | The website refused the saved sign-in details, or none are saved | An owner saves them on the **Websites** page |
 | Call returns `forbidden` | Viewer key | Use an `operator` key |
 | Call returns `rate_limited` | Per-tenant limit (`EXEC_RATE_LIMIT_PER_MIN`, `EXEC_MAX_CONCURRENT`) | Wait `retryAfterSec` |
 | Call returns `invalid_input` | Argument missing, too long or not a string | Check the tool's input schema in `tools/list` |

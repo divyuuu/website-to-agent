@@ -13,9 +13,10 @@ MCP client ──x-mcp-key──> apps/mcp-server (Fastify + MCP SDK, POST /mcp,
 Browser/curl ─x-mcp-key─> apps/api        (Fastify REST, serves the apps/web dashboard at /app, :3000)
                                │ both use
    packages/execution (the one execution path: roles, kill switch, approval, limits, audit, redaction)
+   packages/connections (encrypted sign-in details per website)
    packages/auth (keys, roles)   packages/rate-limit   packages/observability
    packages/tool-registry (approved workflow → MCP tool)
-   packages/workflow-engine (Zod schema, approval state machine, Playwright runner)
+   packages/workflow-engine (Zod schema, approval state machine, site policy, network gateway, Playwright runner)
    packages/database (node:sqlite, migrations/*.sql, one file at DATABASE_PATH)
    packages/secrets (redaction)  packages/config (env)  packages/contracts (shared Zod)
    packages/inspection (Playwright page inventory for the dashboard and a CLI)
@@ -30,6 +31,7 @@ Apps depend on packages, never the reverse. Import packages through their entryp
 |---|---|
 | Install | `pnpm install --frozen-lockfile` |
 | Browsers (once) | `pnpm --filter @website-to-agent/workflow-engine exec playwright install chromium` |
+| Create `.env` with an encryption key (once) | `pnpm env:init` |
 | Migrate | `pnpm db:migrate` |
 | Whole local stack | `pnpm dev:all` (builds the dashboard, then fixture + API + MCP, one shared DB) |
 | First owner key | `pnpm keys:create-owner --tenant <id>` |
@@ -41,6 +43,7 @@ Apps depend on packages, never the reverse. Import packages through their entryp
 | Unit + integration | `pnpm test` (Vitest; includes real Chromium runs) |
 | One test file | `pnpm vitest run path/to/file.test.ts` |
 | E2E | `pnpm test:e2e` (builds, then Playwright: /app at 1440 and 390 px, axe, console; screenshots in `test-results/ui/`) |
+| Live check of quotes.toscrape.com (opt-in, never in CI) | `pnpm test:live` |
 | Build | `pnpm build` (dashboard into `apps/web/dist`; the server apps run via `tsx`) |
 | Inspect a page | `pnpm inspect --url http://localhost:4100/` |
 
@@ -59,6 +62,8 @@ Ports 3000/4100 may already be used by the owner's own running servers. Check be
 - Logs: structured JSON via `logEvent` (`@website-to-agent/observability`). Never log secrets, keys, cookies, passwords or PII.
 - Secrets live only in env or `.env` (git-ignored). Keep `.env.example` updated with placeholders. API keys are stored as SHA-256 hashes; the plaintext is shown once.
 - Workflows are read-only and declarative. Each version is `proposed → approved | rejected` and immutable; the highest approved version is live, at most one is pending. Disabled resources fail closed and disappear from MCP.
+- Every browser is opened with `openGuardedSession` (`packages/workflow-engine/src/session.ts`): its only network path is the site gateway. Never call `chromium.launch` anywhere else in product code, and never loosen `site-policy.ts` for one website.
+- Tests never open real websites; use the saved pages in `packages/test-fixtures/quotes`.
 - Code passed to `page.evaluate` must be a source string (tsx injects `__name` helpers that break in the page).
 - Migrations: new numbered file `packages/database/migrations/NNN_name.sql`, forward-only, never edit an applied one.
 - Files: kebab-case modules, colocated `*.test.ts`, Fastify routes registered via `registerXRoutes(app, db)`, temp DBs in tests via `mkdtempSync`, servers on port 0.
