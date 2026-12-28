@@ -1,22 +1,22 @@
-import { chromium } from "playwright";
 import { redactDeep } from "@website-to-agent/secrets";
 import {
-  allowedBase,
-  installOriginGuard,
-  OffOriginBlocked,
-  signInToDemoSite,
+  DEMO_SIGN_IN,
+  openGuardedSession,
+  withoutPassword,
+  type SessionOptions,
+  type SignIn,
 } from "@website-to-agent/workflow-engine/session.js";
 import { pathSchema } from "@website-to-agent/workflow-engine/schema.js";
 import { siteInspectionSchema, type SiteInspection } from "./schema.js";
 
 export * from "./schema.js";
 
-export interface InspectSiteOptions {
+export interface InspectSiteOptions extends SessionOptions {
   baseUrl: string;
   /** Site-relative path, e.g. `/students`. */
   path: string;
-  /** Sign in first (demo site only until Phase 9). */
-  signIn?: boolean;
+  /** Sign in first: with these details, or with the demo login when `true` (local sites only). */
+  signIn?: SignIn | boolean;
   timeoutMs?: number;
 }
 
@@ -77,44 +77,69 @@ const INVENTORY_SCRIPT = `(() => {
     paths.add(url.pathname);
     links.push({ text: nameOf(a), path: url.pathname });
   }
-  return { path: location.pathname.slice(0, 500), title: document.title.slice(0, 200), controls, tables, links, asksForSignIn };
+
+  // Repeated items such as cards or search hits: siblings with the same tag and class.
+  // The suggested fields are the innermost named elements that most of the items have.
+  const plain = (s) => /^[A-Za-z_][\\w-]*$/.test(s || "");
+  const selectorOf = (el) => {
+    const prop = el.getAttribute("itemprop");
+    if (prop && /^[\\w-]+$/.test(prop)) return { name: prop, selector: '[itemprop="' + prop + '"]' };
+    const cls = Array.from(el.classList).find(plain);
+    return cls ? { name: cls, selector: "." + cls } : null;
+  };
+  const lists = [];
+  for (const parent of document.querySelectorAll("main, section, div, ul, ol, article")) {
+    if (parent.closest("table, nav, header, footer, select")) continue;
+    const groups = new Map();
+    for (const child of parent.children) {
+      const cls = Array.from(child.classList).find(plain);
+      if (cls && visible(child)) groups.set(child.tagName + "." + cls, [...(groups.get(child.tagName + "." + cls) ?? []), child]);
+    }
+    for (const [key, items] of groups) {
+      if (items.length < 3) continue;
+      const item = "." + key.split(".")[1];
+      const fields = [];
+      for (const el of items[0].querySelectorAll("[class], [itemprop]")) {
+        const found = selectorOf(el);
+        const own = clean(el.innerText);
+        if (!found || !own || fields.some((f) => f.selector === found.selector)) continue;
+        if (Array.from(el.querySelectorAll("[class], [itemprop]")).some((inner) => selectorOf(inner) && clean(inner.innerText))) continue;
+        const share = items.filter((i) => i.querySelector(found.selector)).length / items.length;
+        if (share >= 0.6) fields.push({ ...found, sample: own });
+      }
+      const size = items.reduce((n, i) => n + (i.innerText ?? "").length, 0);
+      if (fields.length > 0) lists.push({ size, item, count: document.querySelectorAll(item).length, fields: fields.slice(0, 8) });
+    }
+  }
+  lists.sort((a, b) => b.size - a.size);
+  return {
+    path: location.pathname.slice(0, 500), title: document.title.slice(0, 200), controls, tables, links, asksForSignIn,
+    lists: lists.slice(0, 5).map(({ item, count, fields }) => ({ item, count, fields })),
+  };
 })()`;
 
 /** Opens one page of a connected site in a guarded browser and returns what is on it. */
 export async function inspectSite(options: InspectSiteOptions): Promise<SiteInspection> {
-  const base = allowedBase(options.baseUrl);
   const path = pathSchema.parse(options.path);
-  const browser = await chromium.launch({ headless: true });
+  const details = options.signIn === true ? DEMO_SIGN_IN : options.signIn || null;
   // One budget for the whole visit: closing the browser rejects whatever is still pending.
   let timedOut = false;
+  const session = await openGuardedSession(options.baseUrl, options);
   const timer = setTimeout(() => {
     timedOut = true;
-    void browser.close();
-  }, options.timeoutMs ?? 20_000);
+    void session.close();
+  }, options.timeoutMs ?? 30_000);
   try {
-    const context = await browser.newContext();
-    const guard = await installOriginGuard(context, base);
-    const page = await context.newPage();
-    page.setDefaultTimeout(8000);
-    try {
-      if (options.signIn) await signInToDemoSite(page, base);
-      const response = await page.goto(new URL(path, base).toString(), { waitUntil: "domcontentloaded" });
-      guard.assertOnOrigin(page);
-      if (response && response.status() >= 400) throw new Error(`the page answered with status ${response.status()}`);
-    } catch (err) {
-      const blocked = guard.blockedNavigation();
-      if (blocked) throw new OffOriginBlocked(blocked);
-      throw err;
-    }
-    return siteInspectionSchema.parse(redactDeep(await page.evaluate(INVENTORY_SCRIPT)));
+    if (details) await session.signIn(details);
+    await session.open(path);
+    const found = await session.page.evaluate(INVENTORY_SCRIPT);
+    session.assertOnSite();
+    return siteInspectionSchema.parse(redactDeep(withoutPassword(found, details?.password)));
   } catch (err) {
     if (timedOut) throw new Error("the page took too long to load");
-    if (err instanceof Error && /ERR_FAILED|ERR_CONNECTION/.test(err.message)) {
-      throw new Error("could not reach the website; is it running?");
-    }
-    throw err;
+    throw session.explain(err);
   } finally {
     clearTimeout(timer);
-    await browser.close();
+    await session.close();
   }
 }

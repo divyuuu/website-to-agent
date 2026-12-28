@@ -1,6 +1,7 @@
-import { chromium, type Page } from "playwright";
-import type { WorkflowDefinition } from "./schema.js";
-import { allowedBase, installOriginGuard, OffOriginBlocked, signInToDemoSite } from "./session.js";
+import type { Page } from "playwright";
+import { fillPath, type WorkflowDefinition } from "./schema.js";
+import { DEMO_SIGN_IN, openGuardedSession, SignInFailed, SiteError, type GuardedSession, withoutPassword, type SessionOptions, type SignIn } from "./session.js";
+import { parseSite } from "./site-policy.js";
 
 export type ExecutionStatus =
   | "succeeded"
@@ -15,8 +16,10 @@ export interface ExecutionResult {
   durationMs: number;
 }
 
-export interface RunOptions {
+export interface RunOptions extends SessionOptions {
   baseUrl: string;
+  /** Sign-in details for workflows that need them. Local sites fall back to the demo login. */
+  signIn?: SignIn | null;
   definition: WorkflowDefinition;
   inputs: Record<string, string>;
   timeoutMs?: number;
@@ -48,6 +51,23 @@ export const READ_TABLE_SCRIPT = `(() => {
   };
 })()`;
 
+/** Reads repeated items. Several matches for one field are joined, so every value is text. */
+const READ_LIST_SCRIPT = `((spec) => {
+  const text = (el) => (el.innerText ?? el.textContent ?? "").replace(/\\s+/g, " ").trim().slice(0, 5000);
+  return Array.from(document.querySelectorAll(spec.item)).slice(0, spec.limit).map((item) =>
+    Object.fromEntries(Object.entries(spec.fields).map(([field, selector]) =>
+      [field, Array.from(item.querySelectorAll(selector)).slice(0, 50).map(text).filter(Boolean).join(", ")])));
+})`;
+
+async function readList(page: Page, spec: { item: string; fields: Record<string, string>; limit: number }): Promise<Record<string, string>[]> {
+  try {
+    return (await page.evaluate(`${READ_LIST_SCRIPT}(${JSON.stringify(spec)})`)) as Record<string, string>[];
+  } catch (err) {
+    if (/not a valid selector/.test(String(err))) throw new SiteError("a list selector is not valid CSS");
+    throw err;
+  }
+}
+
 async function readTable(page: Page): Promise<TableData> {
   return (await page.evaluate(READ_TABLE_SCRIPT)) as TableData;
 }
@@ -72,7 +92,7 @@ export function mapColumns(
     .map((cells) => Object.fromEntries(fields.map((f) => [f, cells[index[f]] ?? ""])));
 }
 
-class ColumnNotFound extends Error {
+class ColumnNotFound extends SiteError {
   constructor(header: string) {
     super(`extract column not found: ${header}`);
   }
@@ -94,15 +114,10 @@ function isTimeout(err: unknown): boolean {
 export async function runWorkflow(opts: RunOptions): Promise<ExecutionResult> {
   const started = Date.now();
   const timeoutMs = opts.timeoutMs ?? 30000;
-  let base: URL;
   try {
-    base = allowedBase(opts.baseUrl);
+    parseSite(opts.baseUrl);
   } catch (err) {
-    return {
-      status: "failed",
-      error: err instanceof Error ? err.message : "bad baseUrl",
-      durationMs: Date.now() - started,
-    };
+    return { status: "failed", error: err instanceof Error ? err.message : "bad baseUrl", durationMs: Date.now() - started };
   }
 
   for (const [key, value] of Object.entries(opts.inputs)) {
@@ -120,36 +135,36 @@ export async function runWorkflow(opts: RunOptions): Promise<ExecutionResult> {
     }
   }
 
-  const browser = await chromium.launch({ headless: true });
+  let session: GuardedSession | null = null;
+  let password: string | undefined;
+  // One budget for the whole run: closing the browser rejects whatever is still pending.
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    void session?.close();
+  }, timeoutMs);
+  const finish = (r: Omit<ExecutionResult, "durationMs">): ExecutionResult => ({
+    ...withoutPassword(r, password),
+    durationMs: Date.now() - started,
+  });
   try {
-    const context = await browser.newContext();
-    const guard = await installOriginGuard(context, base);
-    const page = await context.newPage();
-    page.setDefaultTimeout(8000);
-    const assertOnOrigin = () => guard.assertOnOrigin(page);
-
-    const finish = (r: Omit<ExecutionResult, "durationMs">): ExecutionResult => ({
-      ...r,
-      durationMs: Date.now() - started,
-    });
-
-    if (Date.now() - started > timeoutMs) return finish({ status: "timed_out", error: "overall timeout" });
-
+    session = await openGuardedSession(opts.baseUrl, opts);
+    const { page, site } = session;
     try {
       if (opts.definition.preconditions.includes("authenticated_session")) {
-        await signInToDemoSite(page, base);
-        assertOnOrigin();
+        const details = opts.signIn ?? (site.kind === "public" ? null : DEMO_SIGN_IN);
+        password = opts.signIn?.password;
+        if (!details) throw new SignInFailed("this website needs sign-in details; an owner can save them on the Websites page");
+        await session.signIn(details);
       }
 
       let extracted: Record<string, unknown> | undefined;
 
       for (const step of opts.definition.steps) {
-        if (Date.now() - started > timeoutMs) return finish({ status: "timed_out", error: "overall timeout" });
+        if (expired) return finish({ status: "timed_out", error: "overall timeout" });
 
         if ("navigate" in step) {
-          const target = new URL(step.navigate, base).toString();
-          allowedBase(target);
-          await page.goto(target, { waitUntil: "domcontentloaded" });
+          await session.open(fillPath(step.navigate, opts.inputs));
         } else if ("fill" in step) {
           const key = step.fill.valueFrom.replace("inputs.", "");
           const value = opts.inputs[key] ?? "";
@@ -172,6 +187,7 @@ export async function runWorkflow(opts: RunOptions): Promise<ExecutionResult> {
           try {
             await roleLocator(page, step.assert.locator.role, step.assert.locator.name).first().waitFor({ timeout: 8000 });
           } catch {
+            if (expired) return finish({ status: "timed_out", error: "overall timeout" });
             return finish({ status: "failed", error: `assertion failed: ${step.assert.locator.name}` });
           }
         } else if ("extract" in step) {
@@ -180,26 +196,23 @@ export async function runWorkflow(opts: RunOptions): Promise<ExecutionResult> {
           extracted = columns
             ? { fields: step.extract.fields, rows: mapColumns(table, step.extract.fields, columns) }
             : { fields: step.extract.fields, rows: table.rows };
+        } else {
+          extracted = { fields: Object.keys(step.extractList.fields), rows: await readList(page, step.extractList) };
         }
-        assertOnOrigin();
+        session.assertOnSite();
       }
 
       return finish({ status: "succeeded", extracted });
-    } catch (err) {
-      if (err instanceof OffOriginBlocked || err instanceof ColumnNotFound) {
-        return finish({ status: "failed", error: err.message });
-      }
-      const blocked = guard.blockedNavigation();
-      if (blocked) {
-        return finish({ status: "failed", error: new OffOriginBlocked(blocked).message });
-      }
-      if (/login|sign in|unauthorized|401/i.test(err instanceof Error ? err.message : "")) {
-        return finish({ status: "blocked_for_auth", error: "authentication required" });
-      }
+    } catch (raw) {
+      if (expired) return finish({ status: "timed_out", error: "overall timeout" });
+      const err = session.explain(raw);
+      if (err instanceof SignInFailed) return finish({ status: "blocked_for_auth", error: err.message });
+      if (err instanceof SiteError) return finish({ status: "failed", error: err.message });
       if (isTimeout(err)) return finish({ status: "timed_out", error: "step timeout" });
       return finish({ status: "failed", error: err instanceof Error ? err.message : "execution failed" });
     }
   } finally {
-    await browser.close();
+    clearTimeout(timer);
+    await session?.close();
   }
 }
