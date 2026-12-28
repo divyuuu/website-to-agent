@@ -1,35 +1,45 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
-import { inspectPage, validateAllowedUrl } from "./inspect.js";
 import { buildFixtureServer } from "@website-to-agent/fixture-site";
+import { inspectUrl } from "./inspect.js";
 
-describe("inspection", () => {
-  it("blocks non-localhost origins", () => {
-    expect(() => validateAllowedUrl("https://example.com/")).toThrow(
-      /Only http/
-    );
-    expect(() => validateAllowedUrl("http://example.com/")).toThrow(
-      /Blocked origin/
-    );
+describe("pnpm inspect", () => {
+  it("refuses public and private-network addresses", async () => {
+    await expect(inspectUrl("https://example.com/")).rejects.toThrow(/approve public websites in the dashboard/);
+    await expect(inspectUrl("http://example.com/")).rejects.toThrow(/must use https/);
+    await expect(inspectUrl("https://10.0.0.1/")).rejects.toThrow(/public domain name/);
   });
 
-  it("inspects the fixture login page repeatably", async () => {
+  it("inspects the fixture login page without its login details", async () => {
     const app = buildFixtureServer();
     await app.listen({ port: 0, host: "127.0.0.1" });
-    const addr = app.server.address();
-    const port =
-      typeof addr === "object" && addr ? addr.port : 4100;
     try {
-      const first = await inspectPage(`http://127.0.0.1:${port}/`);
-      const second = await inspectPage(`http://127.0.0.1:${port}/`);
-      expect(first.title).toContain("Login");
-      expect(first.elements.some((e) => e.role === "button")).toBe(true);
-      const shape = (r: typeof first) =>
-        r.elements.map((e) => `${e.tag}:${e.role}:${e.name}`).join("|");
-      expect(shape(first)).toBe(shape(second));
-      const names = first.elements.map((e) => e.name).join(" ");
-      expect(names).not.toContain("demo123");
+      const page = await inspectUrl(`http://127.0.0.1:${(app.server.address() as AddressInfo).port}/`);
+      expect(page.title).toContain("Login");
+      expect(page.asksForSignIn).toBe(true);
+      expect(page.controls.some((c) => c.role === "button")).toBe(true);
+      expect(JSON.stringify(page)).not.toContain("demo123");
     } finally {
       await app.close();
     }
-  }, 60000);
+  }, 60_000);
+
+  it("does not follow a redirect to another site", async () => {
+    let reached = false;
+    const other = createServer((_req, res) => {
+      reached = true;
+      res.end("other");
+    });
+    await new Promise<void>((ready) => other.listen(0, "127.0.0.1", ready));
+    const site = createServer((_req, res) => res.writeHead(302, { location: `http://127.0.0.1:${(other.address() as AddressInfo).port}/` }).end());
+    await new Promise<void>((ready) => site.listen(0, "127.0.0.1", ready));
+    try {
+      await expect(inspectUrl(`http://127.0.0.1:${(site.address() as AddressInfo).port}/`)).rejects.toThrow(/blocked off-origin navigation/);
+      expect(reached).toBe(false);
+    } finally {
+      other.close();
+      site.close();
+    }
+  }, 60_000);
 });

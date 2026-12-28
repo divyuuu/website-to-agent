@@ -1,5 +1,5 @@
 import { writeFileSync } from "node:fs";
-import { inspectPage } from "./inspect.js";
+import { inspectUrl } from "./inspect.js";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -9,7 +9,7 @@ function arg(name: string): string | undefined {
 const url = arg("--url") ?? "http://localhost:4100/";
 const out = arg("--out");
 
-inspectPage(url)
+inspectUrl(url)
   .then((result) => {
     const json = JSON.stringify(result, null, 2);
     if (out) {

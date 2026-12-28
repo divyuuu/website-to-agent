@@ -16,7 +16,6 @@
   "dependencies": {
     "@website-to-agent/secrets": "workspace:*",
     "@website-to-agent/workflow-engine": "workspace:*",
-    "playwright": "^1.49.1",
     "zod": "^3.23.8"
   },
   "devDependencies": {
