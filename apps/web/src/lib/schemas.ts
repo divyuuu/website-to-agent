@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { siteInspectionSchema } from "@website-to-agent/inspection/schema.js";
+import { workflowDefinitionSchema } from "@website-to-agent/workflow-engine/schema.js";
 
 /** Shapes of the API answers the dashboard reads. Every response is parsed before use. */
 
@@ -12,6 +13,8 @@ export const meSchema = z.object({
   keyId: z.string().nullable(),
   keyName: z.string().nullable(),
   mcpUrl: z.string(),
+  /** False when the server has no AI provider; the dashboard then hides AI drafting. */
+  aiDrafting: z.boolean(),
 });
 export type Me = z.infer<typeof meSchema>;
 
@@ -47,6 +50,7 @@ export const versionSchema = z.object({
   approvedBy: z.string().nullable(),
   approvedAt: z.string().nullable(),
   createdAt: z.string(),
+  aiAssisted: z.boolean(),
   definition: z.unknown(),
 });
 export type Version = z.infer<typeof versionSchema>;
@@ -121,6 +125,7 @@ export const mcpCheckSchema = z.object({
 
 export const createdSchema = z.object({ id: z.string() });
 export const proposedSchema = z.object({ version: z.number() });
+export const aiDraftSchema = z.object({ id: z.string(), definition: workflowDefinitionSchema });
 export const okSchema = z.object({ ok: z.literal(true) });
 export const inspectionSchema = z.object({
   inspection: z.object({

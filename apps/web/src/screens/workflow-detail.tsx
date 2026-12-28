@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { DefinitionDiff } from "../components/definition-diff.js";
 import { DefinitionEditor } from "../components/definition-editor.js";
 import { WaitingForApproval } from "../components/website-actions.js";
 import { DefinitionSummary } from "../components/definition-summary.js";
@@ -12,11 +13,10 @@ import { Card, CardTitle } from "../components/ui/card.js";
 import { ConfirmDialog } from "../components/ui/dialog.js";
 import { CheckboxField, SelectField } from "../components/ui/field.js";
 import { EmptyState, ErrorState, QueryView } from "../components/ui/states.js";
-import { diffDefinitions, emptyDefinition, issuesOf, workflowDefinitionSchema, type WorkflowDefinition } from "../lib/definition.js";
+import { emptyDefinition, issuesOf, workflowDefinitionSchema, type WorkflowDefinition } from "../lib/definition.js";
 import { formatDate } from "../lib/format.js";
 import { okSchema, proposedSchema, workflowDetailSchema, type Version, type WorkflowDetail } from "../lib/schemas.js";
 import { useSession } from "../lib/session.js";
-import { cn } from "../lib/utils.js";
 
 function useWorkflow(id: string) {
   const { request } = useSession();
@@ -28,8 +28,6 @@ function VersionDiff({ versions }: { versions: Version[] }) {
   const [from, setFrom] = useState(versions[versions.length - 2].version);
   const [to, setTo] = useState(newest);
   const find = (n: number) => versions.find((v) => v.version === n)?.definition;
-  const lines = diffDefinitions(find(from), find(to));
-  const changed = lines.some((l) => l.kind !== "same");
   const options = versions.map((v) => (
     <option key={v.version} value={v.version}>
       Version {v.version}
@@ -46,18 +44,7 @@ function VersionDiff({ versions }: { versions: Version[] }) {
           {options}
         </SelectField>
       </div>
-      {changed ? (
-        <pre className="max-h-120 overflow-auto rounded-control border border-line bg-bg py-3 font-mono text-[13px] leading-relaxed" tabIndex={0} role="region" aria-label="Changes">
-          {lines.map((line, i) => (
-            <div key={i} className={cn("px-3", line.kind === "added" && "bg-ok/10 text-ok", line.kind === "removed" && "bg-bad/10 text-bad")}>
-              {line.kind === "added" ? "+ " : line.kind === "removed" ? "- " : "  "}
-              {line.text}
-            </div>
-          ))}
-        </pre>
-      ) : (
-        <p className="text-sm text-muted">These versions are identical.</p>
-      )}
+      <DefinitionDiff before={find(from)} after={find(to)} same="These versions are identical." />
     </Card>
   );
 }
@@ -76,7 +63,7 @@ function ReviewCard({ detail, version }: { detail: WorkflowDetail; version: Vers
       <CardTitle hint={detail.workflow.liveVersion ? `Version ${detail.workflow.liveVersion} keeps running until this one is approved.` : "Nothing runs until an owner approves it."}>
         Version {version.version} is waiting for review
       </CardTitle>
-      <DefinitionSummary definition={version.definition} baseUrl={detail.workflow.baseUrl} />
+      <DefinitionSummary definition={version.definition} baseUrl={detail.workflow.baseUrl} aiAssisted={version.aiAssisted} />
       <div className="mt-6 grid gap-4 border-t border-line pt-5">
         {can("owner") ? (
           <>
@@ -207,7 +194,10 @@ function Detail({ detail }: { detail: WorkflowDetail }) {
                 <li key={v.version} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0">
                   <span className="font-medium">Version {v.version}</span>
                   <StatusBadge status={v.status} label={v.version === workflow.liveVersion ? "Live" : undefined} />
-                  <span className="text-muted">Proposed {formatDate(v.createdAt)}</span>
+                  <span className="text-muted">
+                    Proposed {formatDate(v.createdAt)}
+                    {v.aiAssisted && ", drafted with AI"}
+                  </span>
                 </li>
               ))}
             </ul>

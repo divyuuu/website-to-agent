@@ -52,7 +52,7 @@ export function mockApi(routes: Routes): Call[] {
 export const fail = (status: number, error: string, extra: object = {}) => ({ status, body: { ok: false, error, ...extra } });
 
 export function me(role: Role) {
-  return { tenantId: "acme", role, keyId: "k-me", keyName: "laptop", mcpUrl: "http://localhost:3001/mcp" };
+  return { tenantId: "acme", role, keyId: "k-me", keyName: "laptop", mcpUrl: "http://localhost:3001/mcp", aiDrafting: false };
 }
 
 /** Renders the whole app at `path`, already signed in with `role`. */
@@ -120,7 +120,7 @@ export function website(overrides: object = {}) {
 export const publicWebsite = (overrides: object = {}) => website({ id: "c2", baseUrl: "https://quotes.example.com", kind: "public", status: "pending", approvedAt: null, ...overrides });
 
 export function version(n: number, status: string, definition: object = {}) {
-  return { version: n, status, approvedBy: null, approvedAt: null, createdAt: "2026-12-28 10:00:00", definition: { ...DEFINITION, version: n, ...definition } };
+  return { version: n, status, approvedBy: null, approvedAt: null, createdAt: "2026-12-28 10:00:00", aiAssisted: false, definition: { ...DEFINITION, version: n, ...definition } };
 }
 
 export function run(overrides: object = {}) {

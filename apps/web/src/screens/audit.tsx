@@ -12,6 +12,7 @@ import { useSession } from "../lib/session.js";
 
 const ACTIONS: Record<string, string> = {
   "execution.run": "Ran a workflow",
+  "workflow.draft_ai": "Drafted steps with AI",
   "workflow.propose": "Proposed a version",
   "workflow.approve": "Approved a version",
   "workflow.reject": "Rejected a version",

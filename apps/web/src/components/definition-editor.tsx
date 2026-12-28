@@ -15,6 +15,7 @@ import {
   type WorkflowStep,
 } from "../lib/definition.js";
 import type { SiteInspection } from "../lib/schemas.js";
+import { StatusBadge } from "./ui/badge.js";
 import { Button } from "./ui/button.js";
 import { CheckboxField, SelectField, TextAreaField, TextField } from "./ui/field.js";
 import { Tabs } from "./ui/tabs.js";
@@ -33,6 +34,8 @@ interface EditorProps {
   onChange: (definition: WorkflowDefinition) => void;
   /** Suggests element names found on the inspected page. */
   page?: SiteInspection | null;
+  /** Steps an AI wrote; a step loses its mark as soon as a person changes it. */
+  suggested?: WorkflowStep[];
 }
 
 function LocatorFields({ locator, roles, page, onChange }: { locator: Locator; roles: string[]; page?: SiteInspection | null; onChange: (l: Locator) => void }) {
@@ -241,10 +244,11 @@ function StepFields({ step, page, onChange }: { step: WorkflowStep; page?: SiteI
   return <ExtractFields step={step} onChange={onChange} />;
 }
 
-function StepList({ definition, onChange, page }: EditorProps) {
+function StepList({ definition, onChange, page, suggested = [] }: EditorProps) {
   const [adding, setAdding] = useState<StepKind>("click");
   const setSteps = (steps: WorkflowStep[]) => onChange(syncDefinition({ ...definition, steps }));
   const { steps } = definition;
+  const fromAi = new Set(suggested.map((s) => JSON.stringify(s)));
   const move = (from: number, to: number) => {
     const next = [...steps];
     next.splice(to, 0, ...next.splice(from, 1));
@@ -261,10 +265,13 @@ function StepList({ definition, onChange, page }: EditorProps) {
         {steps.map((step, i) => (
           <li key={i} className="min-w-0 rounded-control border border-line bg-raised p-4" aria-label={`Step ${i + 1}: ${STEP_LABELS[kindOf(step)]}`}>
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">
-                {i + 1}. {STEP_LABELS[kindOf(step)]}
-              </h3>
-              <div className="flex">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <h3 className="text-sm font-semibold">
+                  {i + 1}. {STEP_LABELS[kindOf(step)]}
+                </h3>
+                {fromAi.has(JSON.stringify(step)) && <StatusBadge status="running" label="AI suggestion" />}
+              </div>
+              <div className="flex shrink-0">
                 <Button variant="ghost" size="icon" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>
                   <ArrowUp className="size-4" aria-hidden />
                 </Button>

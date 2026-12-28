@@ -26,7 +26,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   return (
     <div role="alert" className="flex flex-wrap items-center gap-3 rounded-control border border-bad/40 bg-bad/5 p-4 text-sm">
       <CircleAlert className="size-5 shrink-0 text-bad" aria-hidden />
-      <p className="min-w-0 flex-1 break-words">{typeof error === "string" ? error : errorText(error)}</p>
+      <p className="min-w-0 flex-1 break-words first-letter:uppercase">{typeof error === "string" ? error : errorText(error)}</p>
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry}>
           Try again
