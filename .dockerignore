@@ -1,0 +1,19 @@
+# Only source files go into the image: no secrets, databases, build output or local tools.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!tsconfig.json
+!LICENSE
+!apps
+!packages
+!scripts
+**/node_modules
+**/dist
+**/.env
+**/.env.local
+**/*.db
+**/*.db-*
+**/*.test.ts
+**/*.test.tsx

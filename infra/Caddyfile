@@ -1,0 +1,7 @@
+# Access logs stay off on purpose: they would contain the x-mcp-key header, which is a password.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy /mcp mcp:3001
+	reverse_proxy api:3000
+}
