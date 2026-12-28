@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { providerFromEnv, type DraftProvider } from "@website-to-agent/ai-drafting";
 import { loadConfig, loadDotEnv, mcpPublicUrlFromEnv } from "@website-to-agent/config";
 import { checkConnectionConfig } from "@website-to-agent/connections";
 import {
@@ -13,6 +14,7 @@ import { registerExecutionRoutes } from "./executions.js";
 import { registerKeyRoutes } from "./keys.js";
 import { registerMetricsRoutes } from "./metrics.js";
 import { registerAuditRoutes } from "./audit.js";
+import { draftsPerDayFromEnv, registerDraftRoutes } from "./drafts.js";
 import { registerInspectionRoutes, type InspectionOptions } from "./inspections.js";
 import { registerMeRoutes } from "./me.js";
 import { DEFAULT_WEB_DIST, registerWebRoutes } from "./web.js";
@@ -25,6 +27,8 @@ export interface ServerOptions {
   /** MCP server address shown to users; defaults to MCP_PUBLIC_URL or the local MCP port. */
   mcpUrl?: string;
   inspections?: InspectionOptions;
+  /** AI provider for drafting; defaults to MODEL_* from the environment. Null switches drafting off. */
+  draftProvider?: DraftProvider | null;
 }
 
 export function buildServer(dbPath?: string, options: ServerOptions = {}) {
@@ -49,7 +53,9 @@ export function buildServer(dbPath?: string, options: ServerOptions = {}) {
   registerKeyRoutes(server, db);
   registerMetricsRoutes(server, db);
   registerAuditRoutes(server, db);
-  registerMeRoutes(server, db, options.mcpUrl ?? mcpPublicUrlFromEnv());
+  const draftProvider = options.draftProvider === undefined ? providerFromEnv() : options.draftProvider;
+  registerDraftRoutes(server, db, draftProvider);
+  registerMeRoutes(server, db, { mcpUrl: options.mcpUrl ?? mcpPublicUrlFromEnv(), aiDrafting: draftProvider !== null });
   const inspectionsIdle = registerInspectionRoutes(server, db, options.inspections);
   registerWebRoutes(server, options.webDist ?? DEFAULT_WEB_DIST);
   server.setErrorHandler((error, req, reply) => {
@@ -76,7 +82,10 @@ const isApiMain =
 
 if (isApiMain) {
   loadDotEnv();
+  // Wrong settings stop the start here, with a clear message.
   checkConnectionConfig();
+  providerFromEnv();
+  draftsPerDayFromEnv();
   const config = loadConfig();
   const server = buildServer(config.databasePath);
   server.listen({ port: config.apiPort, host: "0.0.0.0" }).then(() => {

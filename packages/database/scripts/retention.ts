@@ -10,5 +10,5 @@ runMigrations(db);
 const deleted = deleteOldHistory(db, days);
 db.close();
 console.log(
-  `Retention: deleted ${deleted.executions} runs and ${deleted.inspections} inspections older than ${days}d at ${path}. Audit events retained.`
+  `Retention: deleted ${deleted.executions} runs, ${deleted.inspections} inspections and ${deleted.aiDrafts} AI drafts older than ${days}d at ${path}. Audit events retained.`
 );

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
+    "@website-to-agent/ai-drafting": "workspace:*",
     "@website-to-agent/auth": "workspace:*",
     "@website-to-agent/config": "workspace:*",
     "@website-to-agent/connections": "workspace:*",

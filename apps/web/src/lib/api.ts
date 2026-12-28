@@ -15,7 +15,9 @@ const errorBody = z.object({ error: z.string() }).passthrough();
 const FRIENDLY: Record<string, string> = {
   unauthorized: "Your API key was not accepted. Sign in again.",
   forbidden: "Your key's role does not allow this.",
-  rate_limited: "Too many runs at once. Wait a moment and try again.",
+  rate_limited: "Too many requests at once. Wait a moment and try again.",
+  ai_disabled: "AI drafting is not set up on this server.",
+  ai_quota_reached: "The daily limit for AI drafts is reached. You can still write the steps yourself.",
   connection_pending: "This website is waiting for an owner's approval.",
   connection_disabled: "This website is disabled. An owner can enable it again.",
   workflow_disabled: "This workflow is disabled. An owner can enable it again.",

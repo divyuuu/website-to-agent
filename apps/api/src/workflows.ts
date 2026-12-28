@@ -20,7 +20,8 @@ const workflowBody = z
     connectionId: z.string().min(1).max(64),
   })
   .strict();
-const proposeBody = z.object({ definition: z.unknown() }).strict();
+/** `aiDraftId` marks a version that started as an AI draft, so the reviewer sees it. */
+const proposeBody = z.object({ definition: z.unknown(), aiDraftId: z.string().min(1).max(64).optional() }).strict();
 const versionParams = z.object({ id: z.string().min(1).max(64), version: z.coerce.number().int().min(1) }).strict();
 const decisionBody = z.object({ version: z.number().int().min(1).optional() }).strict().optional();
 
@@ -98,14 +99,18 @@ export function registerWorkflowRoutes(app: FastifyInstance, db: DatabaseSync): 
     if (parsed.data.name !== row.stableName) {
       return reply.code(400).send({ ok: false, error: "definition.name must match stableName" });
     }
+    if (body.aiDraftId) {
+      const draft = db.prepare("SELECT 1 FROM ai_drafts WHERE id = ? AND tenant_id = ? AND status = 'succeeded'").get(body.aiDraftId, tenantId);
+      if (!draft) return reply.code(400).send({ ok: false, error: "aiDraftId is not a draft of this tenant" });
+    }
     const version = states.reduce((max, v) => Math.max(max, v.version), 0) + 1;
     if (parsed.data.version !== version) {
       return reply.code(400).send({ ok: false, error: `definition.version must be ${version}` });
     }
     const versionId = randomUUID();
     db.prepare(
-      "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, definition, status) VALUES (?, ?, ?, ?, ?, 'proposed')"
-    ).run(versionId, row.id, tenantId, version, JSON.stringify(parsed.data));
+      "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, definition, status, ai_draft_id) VALUES (?, ?, ?, ?, ?, 'proposed', ?)"
+    ).run(versionId, row.id, tenantId, version, JSON.stringify(parsed.data), body.aiDraftId ?? null);
     const workflowStatus = refreshStatus(db, tenantId, row.id);
     audit(db, tenantId, actor(req), "workflow.propose", row.id);
     return reply.send({ ok: true, version, versionId, status: "proposed", workflowStatus });
@@ -184,12 +189,12 @@ export function registerWorkflowRoutes(app: FastifyInstance, db: DatabaseSync): 
     if (!params) return reply;
     const row = db
       .prepare(
-        `SELECT version, status, approved_by AS approvedBy, approved_at AS approvedAt, created_at AS createdAt, definition
+        `SELECT version, status, approved_by AS approvedBy, approved_at AS approvedAt, created_at AS createdAt, definition, ai_draft_id IS NOT NULL AS aiAssisted
          FROM workflow_versions WHERE workflow_id = ? AND version = ? AND tenant_id = ?`
       )
-      .get(params.id, params.version, authOf(req).tenantId) as { definition: string } | undefined;
+      .get(params.id, params.version, authOf(req).tenantId) as { definition: string; aiAssisted: number } | undefined;
     if (!row) return reply.code(404).send({ ok: false, error: "version not found" });
-    return { ok: true, version: { ...row, definition: JSON.parse(row.definition) as unknown } };
+    return { ok: true, version: { ...row, aiAssisted: row.aiAssisted === 1, definition: JSON.parse(row.definition) as unknown } };
   });
 
   app.get("/workflows/:id", async (req, reply) => {
@@ -208,11 +213,11 @@ export function registerWorkflowRoutes(app: FastifyInstance, db: DatabaseSync): 
     const versions = (
       db
         .prepare(
-          `SELECT version, status, approved_by AS approvedBy, approved_at AS approvedAt, created_at AS createdAt, definition
-           FROM workflow_versions WHERE workflow_id = ? AND tenant_id = ? ORDER BY version`
+          `SELECT version, status, approved_by AS approvedBy, approved_at AS approvedAt, created_at AS createdAt, definition,
+             ai_draft_id IS NOT NULL AS aiAssisted FROM workflow_versions WHERE workflow_id = ? AND tenant_id = ? ORDER BY version`
         )
-        .all(params.id, tenantId) as { version: number; status: string; definition: string }[]
-    ).map((v) => ({ ...v, definition: JSON.parse(v.definition) as unknown }));
+        .all(params.id, tenantId) as { version: number; status: string; definition: string; aiAssisted: number }[]
+    ).map((v) => ({ ...v, aiAssisted: v.aiAssisted === 1, definition: JSON.parse(v.definition) as unknown }));
     const states = versions.flatMap((v) => (isVersionStatus(v.status) ? [{ version: v.version, status: v.status }] : []));
     return {
       ok: true,

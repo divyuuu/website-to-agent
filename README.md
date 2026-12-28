@@ -9,7 +9,7 @@
 
 Many websites have no API, so an AI agent has to click around and guess. Website-to-Agent replaces the guessing with a fixed recipe: you describe one read-only task (for example "search for a student and read the results table"), a human approves it, and it becomes a tool that agents call through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io).
 
-> **Project status:** works end to end on your own machine, with the demo site included in this repo and with public websites you are allowed to automate. AI-assisted drafting and deployment are still [on the roadmap](#roadmap).
+> **Project status:** works end to end on your own machine, with the demo site included in this repo and with public websites you are allowed to automate. Docker packaging and a hosted demo are still [on the roadmap](#roadmap).
 
 ![The dashboard's review step, listing exactly what a workflow will do before an owner approves it](docs/images/dashboard-review.png)
 
@@ -43,7 +43,7 @@ flowchart LR
 ```
 
 1. **Connect** a website by its address and let the dashboard inspect a page. A public website needs an owner's approval first.
-2. **Describe** the task as a declarative workflow: open a page, fill a field, click, check, read a table or list. The first draft is built from what was found on the page.
+2. **Describe** the task as a declarative workflow: open a page, fill a field, click, check, read a table or list. The first draft is built from what was found on the page. If you set up an AI provider, you can also describe the task in one sentence.
 3. **Approve** it. Nothing runs without an owner's sign-off, and an approved version can never be edited.
 4. **Call** it. Agents see it as a normal MCP tool with typed inputs and get JSON back.
 
@@ -53,6 +53,7 @@ flowchart LR
 - **Public websites with guardrails:** an owner approves each one, the browser can reach nothing else, and page loads are kept a second apart.
 - **Encrypted sign-ins:** save a login per website. It is write-only: used to sign in, never shown again.
 - **Page inspection** that lists a page's fields, buttons, tables and lists, and drafts the workflow steps from them.
+- **AI drafting (optional):** describe the task in one sentence and Claude suggests the steps. They can only use what the inspection found, are marked as AI suggestions, and go through the same review.
 - **MCP server** over Streamable HTTP, listing only the tools your tenant has approved.
 - **REST API** for everything the dashboard does.
 - **Safe versioning:** version 1 keeps serving agents while version 2 waits for approval.
@@ -106,6 +107,14 @@ Then build your first tool:
 
 For your own websites, check their terms first and connect only those you own or may automate.
 
+### Let AI draft the steps (optional)
+
+1. Add an [Anthropic API key](https://platform.claude.com) to `.env` as `MODEL_API_KEY` and restart. Calls are billed to that key.
+2. After inspecting a page, the **Task** step has a field for your sentence. For example: *"Search quotes by tag and return the text and author."*
+3. Choose **Draft with AI**, look at what changed, edit what you need, and send it for review.
+
+**What is sent to the provider:** your sentence, the page's address and title, the names of its fields, buttons, headings, links and columns, the addresses it links to, and the CSS selectors and length of its lists. Values in tables and lists, passwords and keys are not sent. Page names can still say something private, so leave the feature off for pages where that matters.
+
 ## Connect an AI agent
 
 1. In the dashboard, open **Connect an agent** and choose **Create an agent key**. Copy the key: it is shown only once.
@@ -152,6 +161,7 @@ curl -X POST http://localhost:3000/executions \
 |---|---|---|
 | `GET /connections`, `POST /connections` | List websites, or connect one | viewer / operator |
 | `POST /inspections`, `GET /inspections/:id` | Inspect a page in the background, then read what was found | operator / viewer |
+| `POST /inspections/:id/draft` | Let AI draft a definition from an inspection, as `{ "task": "..." }`. Nothing is saved as a workflow | operator |
 | `GET /workflows`, `GET /workflows/:id` | List workflows, or see one with all its versions | viewer |
 | `POST /workflows` | Create an empty workflow | operator |
 | `GET /workflows/:id/versions/:version` | One version with its full definition | viewer |
@@ -170,7 +180,7 @@ curl -X POST http://localhost:3000/executions \
 | `GET /metrics` | Run counts, durations and rate-limit counters | viewer |
 | `GET /health`, `GET /ready` | Service checks | none |
 
-Errors use one shape, `{ "ok": false, "error": "..." }`, with status 400, 401, 403, 404, 409, 429 or, if `ENCRYPTION_KEY` is missing, 503.
+Errors use one shape, `{ "ok": false, "error": "..." }`, with status 400, 401, 403, 404, 409 or 429. An AI draft can also answer 422 (no usable draft). 503 means that something is not set up or not reachable: `ENCRYPTION_KEY`, or the AI provider.
 
 ## Workflow definitions
 
@@ -245,6 +255,7 @@ packages/
   auth/                API keys, roles, owner-key command
   database/            SQLite migrations and tenant-scoped helpers
   inspection/          page inspection for the dashboard and the CLI
+  ai-drafting/         one sentence + an inspection → a checked draft (optional)
   config/  contracts/  observability/  rate-limit/  secrets/
   test-fixtures/       demo school website, saved pages of quotes.toscrape.com
 e2e/                   browser end-to-end tests
@@ -258,6 +269,7 @@ phases/                build log: scope, evidence and status of every phase
 - **Read-only by design.** The schema accepts only `read_only` workflows built from the steps above; there is no way to run custom code. The engine cannot tell what a button does on the site, so reviewers should check every `click`.
 - **Stays on the site.** The browser's only way to the network is a gateway that connects to the approved website and nothing else. Redirects, scripts and other hosts are refused.
 - **No way into private networks.** Public websites must use https and a public domain name. Every address that name resolves to is checked, and the connection goes to the exact address that was checked.
+- **AI only suggests.** Page text is passed to the model as data. Its answer is checked in code: every step must match something the inspection found, on the same website, and buttons that sound like a change (delete, pay, sign out) are refused. It cannot propose, approve or run anything.
 - **Website passwords are encrypted** with AES-256-GCM, using a key that is not in the database. They are never returned by the API and are removed from results, logs and error messages.
 - **Tenant isolation.** Every query is limited to the tenant that owns the API key.
 - **Keys are never stored in plain text.** Only a SHA-256 hash is kept.
@@ -281,10 +293,14 @@ Settings come from `.env` in the repo root. Variables set in your shell take pri
 | `ALLOW_LOCAL_SITES` | `true`, in production `false` | Whether `http://localhost` websites can be connected |
 | `INTERNAL_SITE_ORIGINS` | unset | Exact origins on a private network that may be connected, comma-separated |
 | `SITE_REQUEST_INTERVAL_MS` | `1000` | Minimum time between page loads on one public website |
+| `MODEL_API_KEY` | unset | Anthropic API key for AI drafting. Unset = the feature is off and hidden |
+| `MODEL_NAME` | `claude-opus-5-6` | Model used for drafting. The default needs 30-day data retention on your Anthropic account |
+| `MODEL_PROVIDER` | `anthropic` | The only provider so far |
+| `AI_DRAFTS_PER_DAY` | `20` | AI drafts per tenant in any 24 hours; failed ones count too |
 | `EXEC_RATE_LIMIT_PER_MIN` | `30` | Runs per minute, per tenant |
 | `EXEC_MAX_CONCURRENT` | `2` | Simultaneous runs, per tenant |
 | `EXEC_TIMEOUT_MS` | `30000` | Time limit for one run |
-| `EXEC_RETENTION_DAYS` | `90` | Age in days at which `pnpm retention` deletes old runs and inspections |
+| `EXEC_RETENTION_DAYS` | `90` | Age in days at which `pnpm retention` deletes old runs, inspections and AI drafts |
 
 ## Development
 
@@ -311,7 +327,7 @@ CI runs all of these checks on every pull request. To contribute, branch from `m
 | Limits, metrics, stabilization and E2E tests | Built |
 | Web dashboard: guided setup, run history, audit log, key management, agent connection | Built |
 | Public websites with owner approval, encrypted sign-ins and network guardrails | Built |
-| AI-assisted workflow drafting, always with human approval | Planned |
+| AI-assisted workflow drafting, always with human approval | Built |
 | Docker packaging, hosted demo and `v1.0.0` | Planned |
 
 Detailed scope and evidence for each phase are in [phases/00-overview.md](phases/00-overview.md).
@@ -322,7 +338,8 @@ Detailed scope and evidence for each phase are in [phases/00-overview.md](phases
 - Pages that need scripts or styles from another domain may not work, because only the connected website can be reached.
 - A run reads one page of results. There is no step for going through several pages yet.
 - Local websites without saved sign-in details use the demo site's login.
-- Drafted steps are rule-based: they work well for a search form, a results table or a list, and need editing for other pages.
+- Without AI, drafted steps are rule-based: they work well for a search form, a results table or a list, and need editing for other pages.
+- An AI draft uses one inspected page, and is available when you create a workflow, not yet for a new version of one.
 - Stored results are limited to 64 KB per run. The agent still receives the full result.
 - The API and the MCP server count rate limits, and the pause between page loads, separately.
 - The MCP endpoint is tested with the official MCP SDK client and Claude Code. Claude Desktop has not been verified.

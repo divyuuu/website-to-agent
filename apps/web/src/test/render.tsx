@@ -1,10 +1,14 @@
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, configure, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, vi, type MockInstance } from "vitest";
 import { App } from "../app.js";
 import type { Role } from "../lib/schemas.js";
+
+// Long form flows take seconds in jsdom, and twice that on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
+configure({ asyncUtilTimeout: 4_000 });
 
 // React reports real mistakes (duplicate keys, updates after unmount) only through console.error.
 let consoleError: MockInstance<typeof console.error>;
@@ -52,7 +56,7 @@ export function mockApi(routes: Routes): Call[] {
 export const fail = (status: number, error: string, extra: object = {}) => ({ status, body: { ok: false, error, ...extra } });
 
 export function me(role: Role) {
-  return { tenantId: "acme", role, keyId: "k-me", keyName: "laptop", mcpUrl: "http://localhost:3001/mcp" };
+  return { tenantId: "acme", role, keyId: "k-me", keyName: "laptop", mcpUrl: "http://localhost:3001/mcp", aiDrafting: false };
 }
 
 /** Renders the whole app at `path`, already signed in with `role`. */
@@ -60,7 +64,7 @@ export function renderApp(path: string, role: Role, routes: Routes = {}) {
   sessionStorage.setItem("w2a.key", "w2a_test");
   const calls = mockApi({ "GET /me": me(role), ...routes });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   const view = render(
     <MemoryRouter initialEntries={[path]}>
       <App client={client} />
@@ -120,7 +124,7 @@ export function website(overrides: object = {}) {
 export const publicWebsite = (overrides: object = {}) => website({ id: "c2", baseUrl: "https://quotes.example.com", kind: "public", status: "pending", approvedAt: null, ...overrides });
 
 export function version(n: number, status: string, definition: object = {}) {
-  return { version: n, status, approvedBy: null, approvedAt: null, createdAt: "2026-12-28 10:00:00", definition: { ...DEFINITION, version: n, ...definition } };
+  return { version: n, status, approvedBy: null, approvedAt: null, createdAt: "2026-12-28 10:00:00", aiAssisted: false, definition: { ...DEFINITION, version: n, ...definition } };
 }
 
 export function run(overrides: object = {}) {

@@ -1,6 +1,7 @@
 /**
  * E2E stack: fixture site, API with the dashboard (/app) and MCP server on a fresh temporary database.
  * A second small site serves the saved quotes.toscrape.com pages, so no test opens the real one.
+ * AI drafting answers from a script, so no test calls a real provider.
  * Started by playwright.config.ts (webServer). Ports come from E2E_API_PORT, E2E_FIXTURE_PORT,
  * E2E_QUOTES_PORT and E2E_MCP_PORT so they never collide with a developer's running servers.
  */
@@ -10,7 +11,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildFixtureServer } from "@website-to-agent/fixture-site";
-import { buildServer } from "@website-to-agent/api";
+import { buildServer, type ServerOptions } from "@website-to-agent/api";
 import { buildMcpServer } from "@website-to-agent/mcp-server";
 
 const apiPort = Number(process.env.E2E_API_PORT ?? "3310");
@@ -27,7 +28,31 @@ const quotes = createServer((req, res) => {
   const page = req.method === "POST" ? "tag-love" : { "/login": "login", "/tag/love/": "tag-love" }[req.url ?? ""];
   res.writeHead(page ? 200 : 404, { "content-type": "text/html; charset=utf-8" }).end(page ? saved(page) : "not found");
 });
-const api = buildServer(join(dir, "e2e.db"), { mcpUrl: `http://127.0.0.1:${mcpPort}/mcp` });
+/** Its first answer tries to leave the website, as a tricked model would; the second, after the refusal, is usable. */
+const readNames = { do: "read_table", columns: [{ field: "name", header: "Name" }, { field: "results", header: "Results" }] };
+const draftProvider: NonNullable<ServerOptions["draftProvider"]> = {
+  name: "scripted",
+  model: "scripted",
+  ask: async ({ user }) => ({
+    output: user.includes("<previous_answer>")
+      ? {
+          problem: null,
+          toolName: "get_student_results",
+          steps: [
+            { do: "open", path: "/students" },
+            { do: "fill", field: "Student ID", input: "student_id" },
+            { do: "click", role: "button", name: "Search" },
+            { do: "check", role: "heading", name: "Student Results" },
+            readNames,
+          ],
+        }
+      : { problem: null, toolName: "get_student_results", steps: [{ do: "open", path: "http://evil.example/" }, readNames] },
+    model: "scripted",
+    inputTokens: 0,
+    outputTokens: 0,
+  }),
+};
+const api = buildServer(join(dir, "e2e.db"), { mcpUrl: `http://127.0.0.1:${mcpPort}/mcp`, draftProvider });
 const mcp = buildMcpServer(join(dir, "e2e.db"));
 
 await fixture.listen({ port: fixturePort, host: "127.0.0.1" });

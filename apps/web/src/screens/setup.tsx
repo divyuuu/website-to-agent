@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { AiDraftPanel, type AiDraft } from "../components/ai-draft.js";
 import { DefinitionEditor } from "../components/definition-editor.js";
 import { DefinitionSummary } from "../components/definition-summary.js";
 import { PageHeader } from "../components/page-header.js";
@@ -148,8 +149,11 @@ function InspectionResultView({ page }: { page: SiteInspection }) {
 interface Inspected {
   path: string;
   signIn: boolean;
+  /** Null when the user skipped the inspection. */
+  id: string | null;
   page: SiteInspection | null;
 }
+type PageChoice = Pick<Inspected, "path" | "signIn">;
 
 function SignInChoice({ site, checked, onChange }: { site: Connection; checked: boolean; onChange: (checked: boolean) => void }) {
   const { can } = useSession();
@@ -179,9 +183,9 @@ function PageStep({ site, onBack, onDone }: { site: Connection; onBack: () => vo
   const { request } = useSession();
   const [path, setPath] = useState("/");
   const [signIn, setSignIn] = useState(false);
-  const [asked, setAsked] = useState<Omit<Inspected, "page">>({ path: "/", signIn: false });
+  const [asked, setAsked] = useState<PageChoice>({ path: "/", signIn: false });
   const start = useMutation({
-    mutationFn: (input: Omit<Inspected, "page">) => request(createdSchema, "/inspections", { body: { connectionId: site.id, ...input } }),
+    mutationFn: (input: PageChoice) => request(createdSchema, "/inspections", { body: { connectionId: site.id, ...input } }),
     onMutate: setAsked,
   });
   const id = start.data?.id;
@@ -232,9 +236,9 @@ function PageStep({ site, onBack, onDone }: { site: Connection; onBack: () => vo
           Back
         </Button>
         {page ? (
-          <Button onClick={() => onDone({ ...asked, page })}>Continue</Button>
+          <Button onClick={() => onDone({ ...asked, id: id ?? null, page })}>Continue</Button>
         ) : (
-          <Button variant="ghost" onClick={() => onDone({ path: path.startsWith("/") ? path : "/", signIn, page: null })}>
+          <Button variant="ghost" onClick={() => onDone({ path: path.startsWith("/") ? path : "/", signIn, id: null, page: null })}>
             Skip and write it by hand
           </Button>
         )}
@@ -251,11 +255,13 @@ function TaskStep({ site, inspected, definition, setDefinition, created, onCreat
   created: { id: string; name: string } | null;
   onCreated: (created: { id: string; name: string }) => void;
   onBack: () => void;
-  onDone: (workflowId: string) => void;
+  onDone: (aiAssisted: boolean) => void;
 }) {
-  const { request } = useSession();
+  const { request, me } = useSession();
   const queryClient = useQueryClient();
   const [showIssues, setShowIssues] = useState(false);
+  const [ai, setAi] = useState<AiDraft | null>(null);
+  const [drafting, setDrafting] = useState(false);
   const issues = issuesOf(definition);
   const propose = useMutation({
     mutationFn: async () => {
@@ -265,19 +271,37 @@ function TaskStep({ site, inspected, definition, setDefinition, created, onCreat
         id = (await request(createdSchema, "/workflows", { body: { stableName: definition.name, connectionId: site.id } })).id;
         onCreated({ id, name: definition.name });
       }
-      await request(proposedSchema, `/workflows/${id}/propose`, { body: { definition } });
-      return id;
+      await request(proposedSchema, `/workflows/${id}/propose`, { body: { definition, ...(ai && { aiDraftId: ai.id }) } });
     },
-    onSuccess: (id) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["workflows"] });
-      onDone(id);
+      onDone(ai !== null);
     },
   });
   const existingId = propose.error instanceof ApiError && typeof propose.error.body.workflowId === "string" ? propose.error.body.workflowId : null;
   return (
     <Card>
       <CardTitle hint={inspected.page ? "We drafted these steps from the page. Check them and change what you need." : "Describe the task step by step."}>What should it do?</CardTitle>
-      <div className="grid gap-6">
+      {me.aiDrafting && inspected.id && (
+        <div className="mb-6">
+          <AiDraftPanel
+            inspectionId={inspected.id}
+            draft={ai}
+            onBusy={setDrafting}
+            onDraft={(id, drafted) => {
+              // A name the user typed stays; only the starting name gives way to the AI's.
+              const next = definition.name === suggestedName(site) || definition.name === ai?.toolName ? drafted : { ...drafted, name: definition.name };
+              setAi({ id, toolName: drafted.name, definition: next, before: definition, previous: ai });
+              setDefinition(next);
+            }}
+            onUndo={() => {
+              if (ai) setDefinition(ai.before);
+              setAi(ai?.previous ?? null);
+            }}
+          />
+        </div>
+      )}
+      <fieldset disabled={drafting} className="grid min-w-0 gap-6">
         <TextField
           label="Tool name"
           hint="Agents see this name. Use lowercase letters, numbers and _"
@@ -285,7 +309,7 @@ function TaskStep({ site, inspected, definition, setDefinition, created, onCreat
           maxLength={80}
           onChange={(e) => setDefinition({ ...definition, name: e.target.value })}
         />
-        <DefinitionEditor definition={definition} onChange={setDefinition} page={inspected.page} />
+        <DefinitionEditor key={ai?.id ?? "own"} definition={definition} onChange={setDefinition} page={inspected.page} suggested={ai?.definition.steps} />
         {showIssues && issues.length > 0 && (
           <div role="alert" className="rounded-control border border-bad/40 bg-bad/5 p-4 text-sm">
             <p className="font-semibold">Fix these first:</p>
@@ -306,13 +330,14 @@ function TaskStep({ site, inspected, definition, setDefinition, created, onCreat
             )}
           </div>
         )}
-      </div>
+      </fieldset>
       <div className="mt-6 flex flex-wrap justify-between gap-3 border-t border-line pt-5">
         <Button variant="secondary" onClick={onBack}>
           Back
         </Button>
         <Button
           loading={propose.isPending}
+          disabled={drafting}
           onClick={() => {
             setShowIssues(true);
             if (issues.length === 0) propose.mutate();
@@ -325,7 +350,7 @@ function TaskStep({ site, inspected, definition, setDefinition, created, onCreat
   );
 }
 
-function ReviewStep({ site, definition, workflowId, onDone }: { site: Connection; definition: WorkflowDefinition; workflowId: string; onDone: () => void }) {
+function ReviewStep({ site, definition, aiAssisted, workflowId, onDone }: { site: Connection; definition: WorkflowDefinition; aiAssisted: boolean; workflowId: string; onDone: () => void }) {
   const { request, can } = useSession();
   const queryClient = useQueryClient();
   const [agreed, setAgreed] = useState(false);
@@ -339,7 +364,7 @@ function ReviewStep({ site, definition, workflowId, onDone }: { site: Connection
   return (
     <Card>
       <CardTitle hint="Nothing runs until an owner approves it. An approved version can never be edited.">Review {definition.name}</CardTitle>
-      <DefinitionSummary definition={definition} baseUrl={site.baseUrl} />
+      <DefinitionSummary definition={definition} baseUrl={site.baseUrl} aiAssisted={aiAssisted} />
       <div className="mt-6 grid gap-4 border-t border-line pt-5">
         {can("owner") ? (
           <>
@@ -374,6 +399,7 @@ export function SetupScreen() {
   const [inspected, setInspected] = useState<Inspected | null>(null);
   const [definition, setDefinition] = useState<WorkflowDefinition>(() => emptyDefinition("search_students"));
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
+  const [aiAssisted, setAiAssisted] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
   const region = useRef<HTMLDivElement>(null);
   const shown = useRef(0);
@@ -431,10 +457,13 @@ export function SetupScreen() {
             created={created}
             onCreated={setCreated}
             onBack={() => setStep(1)}
-            onDone={() => setStep(3)}
+            onDone={(withAi) => {
+              setAiAssisted(withAi);
+              setStep(3);
+            }}
           />
         )}
-        {step === 3 && site && created && <ReviewStep site={site} definition={definition} workflowId={created.id} onDone={() => setStep(4)} />}
+        {step === 3 && site && created && <ReviewStep site={site} definition={definition} aiAssisted={aiAssisted} workflowId={created.id} onDone={() => setStep(4)} />}
         {step === 4 && created && (
           <Card>
             <CardTitle hint={`This is the same call an AI agent makes.${site?.kind === "local" ? " On the demo site, try STU-001." : ""}`}>Try {definition.name}</CardTitle>
