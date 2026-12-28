@@ -9,18 +9,7 @@ import { reserveLoad } from "./session.js";
 
 const saved = (name: string) => readFileSync(new URL(`../../test-fixtures/quotes/${name}.html`, import.meta.url), "utf8");
 
-export const searchQuotes = {
-  name: "search_quotes_by_tag",
-  version: 1,
-  risk: "read_only",
-  inputs: { tag: { type: "string", required: true, maxLength: 40 } },
-  steps: [
-    { navigate: "/tag/{tag}/" },
-    { assert: { locator: { role: "heading", name: "Viewing tag" } } },
-    { extractList: { item: ".quote", fields: { text: '[itemprop="text"]', author: '[itemprop="author"]', tags: ".tag" } } },
-  ],
-  output: { type: "object", fields: ["text", "author", "tags"] },
-};
+const searchQuotes = JSON.parse(readFileSync(new URL("../../test-fixtures/quotes/search-quotes.json", import.meta.url), "utf8")) as object;
 
 describe("quotes.toscrape.com contract", () => {
   it("reads quotes by tag from the saved page", async () => {
