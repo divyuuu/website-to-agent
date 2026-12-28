@@ -14,7 +14,9 @@ dist/
 
 # sqlite data (never commit real data)
 data/
+backups/
 *.db
+*.db.*
 *.db-journal
 *.sqlite
 *.sqlite-journal

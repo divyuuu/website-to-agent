@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { deleteOldHistory, openDatabase, runMigrations } from "./index.js";
+import { closeInterruptedRuns, deleteOldHistory, openDatabase, runMigrations } from "./index.js";
 
 let dir: string;
 let db: DatabaseSync;
@@ -39,6 +39,21 @@ describe("retention", () => {
     expect(ids("inspections")).toEqual(["new"]);
     expect(ids("ai_drafts")).toEqual(["new"]);
     expect(ids("audit_events")).toEqual(["a"]);
+  });
+
+  it("closes only runs that a stopped server left open", () => {
+    db.exec(`
+      INSERT INTO tenants (id, name) VALUES ('t', 't');
+      INSERT INTO execution_runs (id, tenant_id, status, created_at) VALUES
+        ('left', 't', 'running', datetime('now', '-2 hours')), ('active', 't', 'running', datetime('now', '-1 minute')),
+        ('done', 't', 'succeeded', datetime('now', '-2 hours'));
+    `);
+    expect(closeInterruptedRuns(db)).toBe(1);
+    expect(db.prepare("SELECT id, status, error FROM execution_runs ORDER BY id").all().map((r) => ({ ...r }))).toEqual([
+      { id: "active", status: "running", error: null },
+      { id: "done", status: "succeeded", error: null },
+      { id: "left", status: "failed", error: "the server stopped during this run" },
+    ]);
   });
 
   it("refuses a retention period that is not a whole number of days", () => {
