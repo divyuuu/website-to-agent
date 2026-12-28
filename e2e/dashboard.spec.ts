@@ -283,6 +283,45 @@ test.describe("/app dashboard", () => {
     expect(consoleLog.errors).toEqual([]);
   });
 
+  test("an AI draft is marked, can be undone, and runs only after approval", async ({ page, tenant, consoleLog }, testInfo) => {
+    const { owner } = await keysFor(page, tenant);
+    await signIn(page, owner, "/app/setup");
+    await page.getByLabel("Website address").fill(FIXTURE_URL);
+    await page.getByRole("button", { name: "Add website" }).click();
+    await page.getByLabel("Page path").fill("/students");
+    await page.getByLabel(/Sign in first/).check();
+    await page.getByRole("button", { name: "Inspect page" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page.getByLabel(/Describe the task/).fill("Look up a student by ID and return the name and results");
+    await page.getByRole("button", { name: "Draft with AI" }).click();
+    await expect(page.getByText("The AI suggested 5 steps.")).toBeVisible();
+    await expect(page.getByLabel("Tool name")).toHaveValue("get_student_results");
+    await expect(page.getByText("AI suggestion")).toHaveCount(5);
+    await expect(page.getByText("evil.example")).toHaveCount(0);
+    await page.getByText("Show what changed").click();
+    await expect(page.getByRole("region", { name: "Changes" })).toContainText('+   "name": "get_student_results"');
+    await checkpoint(page, testInfo, "ai-1-draft");
+
+    await page.getByRole("button", { name: "Go back to the previous steps" }).click();
+    await expect(page.getByLabel("Tool name")).toHaveValue("search_students");
+    await page.getByRole("button", { name: "Draft with AI" }).click();
+    await expect(page.getByText("AI suggestion")).toHaveCount(5);
+
+    await page.getByRole("button", { name: "Send for review" }).click();
+    await expect(page.getByText(/Drafted with AI\. Check that every step/)).toBeVisible();
+    await checkpoint(page, testInfo, "ai-2-review");
+    await page.getByLabel(/I checked every step/).check();
+    await page.getByRole("button", { name: "Approve version 1" }).click();
+    await page.getByLabel("Student id").fill("STU-001");
+    await page.getByRole("button", { name: "Run workflow" }).click();
+    await expect(page.getByRole("region", { name: "Run result" }).getByRole("cell", { name: "Aarav Sharma" })).toBeVisible();
+
+    await openPage(page, "Audit log");
+    await expect(page.getByRole("region", { name: "Audit events" }).getByText("Drafted steps with AI")).toHaveCount(2);
+    expect(consoleLog.errors).toEqual([]);
+  });
+
   test("mistakes are explained", async ({ page, tenant, consoleLog }, testInfo) => {
     const { owner } = await keysFor(page, tenant);
     await page.goto("/app/");
