@@ -1,7 +1,8 @@
 # Phase 11 — Deploy + Demo
 
-Status: NOT_STARTED
-Branch: feat/phase-11-deploy-demo (to create)
+Status: IN_PROGRESS
+Branch: feat/phase-11-deploy-demo
+Started: 2026-12-29
 PR: —
 Author: divyuuu
 

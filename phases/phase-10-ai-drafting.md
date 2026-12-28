@@ -78,7 +78,7 @@ Turn Playwright inspection output plus a one-line task description ("search quot
 
 ## Rollback
 
-- Revert the merge commit of the PR (`git revert -m 1 <merge commit>`), or only turn the feature off by removing `MODEL_API_KEY`.
+- Revert the merge commit of the PR (`git revert -m 1 2f73fea`), or only turn the feature off by removing `MODEL_API_KEY`.
 - DB: migration `007_ai_drafts.sql` adds one table and one nullable column, which the earlier code ignores.
 
 ## Human checkpoints
